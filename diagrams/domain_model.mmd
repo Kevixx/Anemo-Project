@@ -1,0 +1,47 @@
+erDiagram
+    VIDEO {
+        uuid id PK
+        string filename
+        string video_url
+        float duration_seconds
+        string status "uploaded | processing | ready | failed"
+        timestamp created_at
+    }
+
+    FRAME_ANALYSIS {
+        uuid id PK
+        uuid video_id FK
+        float timestamp_seconds
+        string thumbnail_url
+        boolean has_marine_life
+        string summary
+        jsonb raw_model_output
+        timestamp created_at
+    }
+
+    ANNOTATION {
+        uuid id PK
+        uuid video_id FK
+        uuid frame_analysis_id FK "nullable for manual/on-demand frames"
+        float timestamp_seconds
+        string species_label
+        int count
+        string notes
+        string status "predicted | verified | false_positive"
+        string source "auto_scan | frame_inspect | biologist"
+        timestamp updated_at
+    }
+
+    CHAT_MESSAGE {
+        uuid id PK
+        uuid video_id FK
+        string role "user | assistant"
+        text content
+        jsonb cited_timestamps
+        timestamp created_at
+    }
+
+    VIDEO ||--o{ FRAME_ANALYSIS : "sampled into"
+    VIDEO ||--o{ ANNOTATION : "has"
+    VIDEO ||--o{ CHAT_MESSAGE : "discussed in"
+    FRAME_ANALYSIS ||--o{ ANNOTATION : "produces"
