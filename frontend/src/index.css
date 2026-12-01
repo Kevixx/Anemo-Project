@@ -815,6 +815,138 @@ button {
   align-items: start;
 }
 
+.scan-bar {
+  background: rgba(17, 26, 36, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scan-bar__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.scan-bar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scan-bar__title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.scan-bar__spark {
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.scan-bar__title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.scan-bar__hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.scan-bar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.scan-bar__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.summary-pill--active {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.summary-pill--muted {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+}
+
+.scan-bar__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scan-select {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.event-card__verify-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.verify-btn {
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.verify-btn--confirm {
+  color: var(--success);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.verify-btn--confirm:hover:not(:disabled) {
+  background: var(--success-soft);
+}
+
+.verify-btn--dismiss {
+  color: var(--text-muted);
+}
+
+.verify-btn--dismiss:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: rgba(248, 113, 113, 0.35);
+  background: var(--danger-soft);
+}
+
 .player-card,
 .events-panel,
 .state-card {

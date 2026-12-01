@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
-import { deleteAnnotation } from '../../services/annotationApi';
-import type { Annotation } from '../../types/domain';
+import { deleteAnnotation, updateAnnotation } from '../../services/annotationApi';
+import type { Annotation, AnnotationStatus } from '../../types/domain';
 import { formatTimestamp } from '../player/formatters';
 import type { TimelineEvent } from '../player/timelineEvents';
 import type { DraftTimeRange } from '../player/TimelineScrubBar';
@@ -38,6 +38,7 @@ export function EventTimelinePanel({
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<TimelineEvent | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
+  const [updatingIds, setUpdatingIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
 
   const visibleEvents = hideEmptyWater ? events.filter((item) => item.isActive) : events;
@@ -77,6 +78,26 @@ export function EventTimelinePanel({
       setError(err instanceof Error ? err.message : 'Unable to delete marker.');
     } finally {
       setDeletingIds((prev) => {
+        const next = new Set(prev);
+        annotationIds.forEach((id) => next.delete(id));
+        return next;
+      });
+    }
+  };
+
+  const handleSetMomentStatus = async (annotationIds: string[], status: AnnotationStatus) => {
+    if (annotationIds.length === 0) return;
+    setError(null);
+    setUpdatingIds((prev) => new Set([...prev, ...annotationIds]));
+    try {
+      const updated = await Promise.all(
+        annotationIds.map((id) => updateAnnotation(id, { status })),
+      );
+      onAnnotationsSynced([], updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update marker status.');
+    } finally {
+      setUpdatingIds((prev) => {
         const next = new Set(prev);
         annotationIds.forEach((id) => next.delete(id));
         return next;
@@ -166,6 +187,7 @@ export function EventTimelinePanel({
             const isCurrent = item.id === activeEventId;
             const momentAnnotationIds = item.sightings.map((s) => s.id);
             const isDeletingMoment = momentAnnotationIds.some((id) => deletingIds.has(id));
+            const isUpdatingMoment = momentAnnotationIds.some((id) => updatingIds.has(id));
             const timeLabel =
               item.endTimestampSeconds !== null
                 ? `${formatTimestamp(item.timestampSeconds)} – ${formatTimestamp(
@@ -261,6 +283,32 @@ export function EventTimelinePanel({
                   ) : null}
 
                   {item.subtitle ? <p className="event-card__desc">{item.subtitle}</p> : null}
+
+                  {item.kind === 'predicted' && momentAnnotationIds.length > 0 ? (
+                    <div
+                      className="event-card__verify-row"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="verify-btn verify-btn--confirm"
+                        disabled={isUpdatingMoment}
+                        onClick={() => void handleSetMomentStatus(momentAnnotationIds, 'verified')}
+                      >
+                        ✓ Verify
+                      </button>
+                      <button
+                        type="button"
+                        className="verify-btn verify-btn--dismiss"
+                        disabled={isUpdatingMoment}
+                        onClick={() =>
+                          void handleSetMomentStatus(momentAnnotationIds, 'false_positive')
+                        }
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </li>
             );

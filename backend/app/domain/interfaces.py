@@ -9,8 +9,11 @@ from app.domain.entities import (
     AuthSession,
     ChatMessageRecord,
     FrameAnalysisRecord,
+    SampledFrame,
     VideoRecord,
+    VisionFrameResult,
 )
+from app.domain.enums import VideoStatus
 
 
 class AuthProvider(Protocol):
@@ -36,6 +39,10 @@ class VideoStorage(Protocol):
         """Resolve a stored object reference into a playable (possibly signed) URL."""
         ...
 
+    async def download_video(self, stored_ref: str) -> bytes:
+        """Download raw video bytes for server-side frame sampling."""
+        ...
+
     async def delete_video(self, stored_ref: str) -> None:
         """Remove a stored video object if it exists."""
         ...
@@ -47,6 +54,31 @@ class VideoDurationProber(Protocol):
         ...
 
 
+class FrameSampler(Protocol):
+    async def sample_frames(
+        self,
+        *,
+        video_bytes: bytes,
+        suffix: str,
+        interval_seconds: float,
+        max_frames: int,
+    ) -> list[SampledFrame]:
+        """Extract representative JPEG keyframes across the clip."""
+        ...
+
+
+class FrameVisionAnalyzer(Protocol):
+    async def analyze_frame(
+        self,
+        *,
+        jpeg_bytes: bytes,
+        timestamp_seconds: float,
+        custom_prompt: str | None = None,
+    ) -> VisionFrameResult:
+        """Analyse a single underwater video frame for marine life."""
+        ...
+
+
 class VideoRepository(Protocol):
     def create(self, record: VideoRecord) -> VideoRecord: ...
 
@@ -54,11 +86,17 @@ class VideoRepository(Protocol):
 
     def list_all(self) -> list[VideoRecord]: ...
 
+    def update_status(self, video_id: UUID, status: VideoStatus) -> VideoRecord | None: ...
+
     def delete(self, video_id: UUID) -> bool: ...
 
 
 class FrameAnalysisRepository(Protocol):
+    def create_many(self, records: list[FrameAnalysisRecord]) -> list[FrameAnalysisRecord]: ...
+
     def list_by_video_id(self, video_id: UUID) -> list[FrameAnalysisRecord]: ...
+
+    def delete_by_video_id(self, video_id: UUID) -> None: ...
 
 
 class AnnotationRepository(Protocol):
@@ -73,6 +111,8 @@ class AnnotationRepository(Protocol):
     def list_by_video_id(self, video_id: UUID) -> list[AnnotationRecord]: ...
 
     def delete(self, annotation_id: UUID) -> bool: ...
+
+    def delete_auto_scan_by_video_id(self, video_id: UUID) -> None: ...
 
 
 class ChatMessageRepository(Protocol):

@@ -51,6 +51,19 @@ class SqlAlchemyVideoRepository:
             raise StorageError("Failed to list videos from the database.") from exc
         return [self._to_domain(row) for row in rows]
 
+    def update_status(self, video_id: UUID, status: VideoStatus) -> VideoRecord | None:
+        try:
+            row = self._session.get(VideoORM, video_id)
+            if row is None:
+                return None
+            row.status = status.value
+            self._session.commit()
+            self._session.refresh(row)
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise StorageError("Failed to update video status in the database.") from exc
+        return self._to_domain(row)
+
     def delete(self, video_id: UUID) -> bool:
         try:
             row = self._session.get(VideoORM, video_id)

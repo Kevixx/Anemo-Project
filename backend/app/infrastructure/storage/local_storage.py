@@ -37,6 +37,14 @@ class LocalVideoStorage:
     async def resolve_playback_url(self, stored_ref: str) -> str:
         return stored_ref
 
+    async def download_video(self, stored_ref: str) -> bytes:
+        filename = Path(stored_ref.split("?")[0]).name
+        target_path = self._upload_dir / filename
+        try:
+            return await run_in_threadpool(target_path.read_bytes)
+        except OSError as exc:
+            raise StorageError(f"Failed to read local video file: {exc}") from exc
+
     async def delete_video(self, stored_ref: str) -> None:
         filename = Path(stored_ref.split("?")[0]).name
         if not filename:

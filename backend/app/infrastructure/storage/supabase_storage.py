@@ -98,6 +98,29 @@ class SupabaseVideoStorage:
             return f"{self._base_url}{signed_path}"
         return f"{self._base_url}/storage/v1{signed_path}"
 
+    async def download_video(self, stored_ref: str) -> bytes:
+        object_key = self._extract_object_key(stored_ref)
+        if object_key is None:
+            download_url = stored_ref
+            headers: dict[str, str] = {}
+        else:
+            encoded_key = quote(object_key.lstrip("/"), safe="/")
+            download_url = f"{self._base_url}/storage/v1/object/{self._bucket}/{encoded_key}"
+            headers = self._auth_headers()
+
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+                response = await client.get(download_url, headers=headers)
+        except httpx.HTTPError as exc:
+            raise StorageError(f"Unable to download video from Supabase Storage: {exc}") from exc
+
+        if response.status_code >= 400:
+            raise StorageError(
+                f"Supabase Storage download failed (HTTP {response.status_code}): "
+                f"{response.text[:200]}"
+            )
+        return response.content
+
     async def delete_video(self, stored_ref: str) -> None:
         object_key = self._extract_object_key(stored_ref)
         if object_key is None:

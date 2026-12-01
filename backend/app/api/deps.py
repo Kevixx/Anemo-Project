@@ -13,6 +13,8 @@ from app.domain.interfaces import (
     AuthProvider,
     ChatMessageRepository,
     FrameAnalysisRepository,
+    FrameSampler,
+    FrameVisionAnalyzer,
     VideoDurationProber,
     VideoRepository,
     VideoStorage,
@@ -25,9 +27,12 @@ from app.infrastructure.db.workspace_repositories import (
     SqlAlchemyChatMessageRepository,
     SqlAlchemyFrameAnalysisRepository,
 )
+from app.infrastructure.ml.featherless_vision import FeatherlessVisionAnalyzer
 from app.infrastructure.storage.local_storage import LocalVideoStorage
 from app.infrastructure.storage.supabase_storage import SupabaseVideoStorage
 from app.infrastructure.video.duration_prober import FfprobeDurationProber
+from app.infrastructure.video.frame_sampler import FfmpegFrameSampler
+from app.services.analysis_service import AnalysisService
 from app.services.annotation_service import AnnotationService
 from app.services.video_service import VideoService
 
@@ -107,6 +112,21 @@ def get_duration_prober() -> VideoDurationProber:
     return FfprobeDurationProber()
 
 
+def get_frame_sampler() -> FrameSampler:
+    return FfmpegFrameSampler()
+
+
+def get_vision_analyzer(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> FrameVisionAnalyzer:
+    return FeatherlessVisionAnalyzer(
+        base_url=settings.featherless_base_url,
+        api_key=settings.featherless_api_key,
+        model=settings.featherless_vision_model,
+        timeout_seconds=settings.ml_timeout_seconds,
+    )
+
+
 def get_video_service(
     repository: Annotated[VideoRepository, Depends(get_video_repository)],
     frame_analysis_repository: Annotated[
@@ -136,4 +156,26 @@ def get_annotation_service(
     return AnnotationService(
         video_repository=video_repository,
         annotation_repository=annotation_repository,
+    )
+
+
+def get_analysis_service(
+    video_repository: Annotated[VideoRepository, Depends(get_video_repository)],
+    frame_analysis_repository: Annotated[
+        FrameAnalysisRepository, Depends(get_frame_analysis_repository)
+    ],
+    annotation_repository: Annotated[AnnotationRepository, Depends(get_annotation_repository)],
+    storage: Annotated[VideoStorage, Depends(get_video_storage)],
+    frame_sampler: Annotated[FrameSampler, Depends(get_frame_sampler)],
+    vision_analyzer: Annotated[FrameVisionAnalyzer, Depends(get_vision_analyzer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AnalysisService:
+    return AnalysisService(
+        video_repository=video_repository,
+        frame_analysis_repository=frame_analysis_repository,
+        annotation_repository=annotation_repository,
+        storage=storage,
+        frame_sampler=frame_sampler,
+        vision_analyzer=vision_analyzer,
+        max_concurrency=settings.ml_max_concurrency,
     )

@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
 import { StatusBadge } from '../../components/StatusBadge';
+import type { AnalyzeVideoResponse } from '../../services/analysisApi';
 import type { Annotation, VideoWorkspace } from '../../types/domain';
 import { EventTimelinePanel } from '../findings/EventTimelinePanel';
+import { ScanControlBar } from '../findings/ScanControlBar';
 import { formatCreatedAt, formatTimestamp } from './formatters';
 import { PlayerControls } from './PlayerControls';
 import {
@@ -20,6 +22,7 @@ interface VideoWorkspaceViewProps {
   workspace: VideoWorkspace;
   onUploadAnother: () => void;
   onDeleteVideo: (videoId: string) => Promise<void>;
+  onAnalysisComplete: (result: AnalyzeVideoResponse) => void;
   onAnnotationsSynced: (removedIds: string[], upserted: Annotation[]) => void;
   onAnnotationsDeleted: (annotationIds: string[]) => void;
 }
@@ -28,6 +31,7 @@ export function VideoWorkspaceView({
   workspace,
   onUploadAnother,
   onDeleteVideo,
+  onAnalysisComplete,
   onAnnotationsSynced,
   onAnnotationsDeleted,
 }: VideoWorkspaceViewProps) {
@@ -136,6 +140,12 @@ export function VideoWorkspaceView({
         <AlertBanner variant="error" message={deleteError} onDismiss={() => setDeleteError(null)} />
       ) : null}
       {player.mediaError ? <AlertBanner variant="error" message={player.mediaError} /> : null}
+
+      <ScanControlBar
+        videoId={video.id}
+        frameAnalyses={frame_analyses}
+        onAnalysisComplete={onAnalysisComplete}
+      />
 
       <div className="workspace__grid">
         <section className="player-card" aria-label="Video player and event timeline">

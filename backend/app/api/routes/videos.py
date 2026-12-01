@@ -5,10 +5,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
-from app.api.deps import get_annotation_service, get_current_user, get_video_service
+from app.api.deps import (
+    get_analysis_service,
+    get_annotation_service,
+    get_current_user,
+    get_video_service,
+)
 from app.config import Settings, get_settings
 from app.domain.entities import VideoUploadPayload
 from app.exceptions import PayloadTooLargeError
+from app.schemas.analysis import AnalyzeVideoRequest, AnalyzeVideoResponse
 from app.schemas.video import (
     AnnotationBatchCreateRequest,
     AnnotationCreateRequest,
@@ -16,6 +22,7 @@ from app.schemas.video import (
     VideoResponse,
     VideoWorkspaceResponse,
 )
+from app.services.analysis_service import AnalysisService
 from app.services.annotation_service import AnnotationService
 from app.services.video_service import VideoService
 
@@ -82,6 +89,21 @@ async def delete_video(
     service: Annotated[VideoService, Depends(get_video_service)],
 ) -> None:
     await service.delete_video(video_id)
+
+
+@router.post("/{video_id}/analyze", response_model=AnalyzeVideoResponse)
+async def analyze_video(
+    video_id: UUID,
+    service: Annotated[AnalysisService, Depends(get_analysis_service)],
+    body: AnalyzeVideoRequest | None = None,
+) -> AnalyzeVideoResponse:
+    params = body or AnalyzeVideoRequest()
+    summary = await service.analyze_video(
+        video_id=video_id,
+        interval_seconds=params.interval_seconds,
+        max_frames=params.max_frames,
+    )
+    return AnalyzeVideoResponse.from_summary(summary)
 
 
 @router.post(

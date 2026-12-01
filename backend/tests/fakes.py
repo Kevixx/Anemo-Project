@@ -1,9 +1,20 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from uuid import UUID
 
-from app.domain.entities import AuthenticatedUser, AuthSession, VideoRecord
-from app.exceptions import AuthenticationError, StorageError
+from app.domain.entities import (
+    AnnotationRecord,
+    AuthenticatedUser,
+    AuthSession,
+    DetectedSpecies,
+    FrameAnalysisRecord,
+    SampledFrame,
+    VideoRecord,
+    VisionFrameResult,
+)
+from app.domain.enums import AnnotationSource, VideoStatus
+from app.exceptions import AuthenticationError, MLInferenceError, StorageError
 
 
 class FakeAuthProvider:
@@ -57,8 +68,71 @@ class InMemoryVideoRepository:
             reverse=True,
         )
 
+    def update_status(self, video_id: UUID, status: VideoStatus) -> VideoRecord | None:
+        existing = self._records.get(video_id)
+        if existing is None:
+            return None
+        updated = replace(existing, status=status)
+        self._records[video_id] = updated
+        return updated
+
     def delete(self, video_id: UUID) -> bool:
         return self._records.pop(video_id, None) is not None
+
+
+class InMemoryFrameAnalysisRepository:
+    def __init__(self) -> None:
+        self._records: list[FrameAnalysisRecord] = []
+
+    def create_many(self, records: list[FrameAnalysisRecord]) -> list[FrameAnalysisRecord]:
+        self._records.extend(records)
+        return list(records)
+
+    def list_by_video_id(self, video_id: UUID) -> list[FrameAnalysisRecord]:
+        return sorted(
+            [item for item in self._records if item.video_id == video_id],
+            key=lambda item: item.timestamp_seconds,
+        )
+
+    def delete_by_video_id(self, video_id: UUID) -> None:
+        self._records = [item for item in self._records if item.video_id != video_id]
+
+
+class InMemoryAnnotationRepository:
+    def __init__(self) -> None:
+        self._records: dict[UUID, AnnotationRecord] = {}
+
+    def create(self, record: AnnotationRecord) -> AnnotationRecord:
+        self._records[record.id] = record
+        return record
+
+    def create_many(self, records: list[AnnotationRecord]) -> list[AnnotationRecord]:
+        for record in records:
+            self._records[record.id] = record
+        return list(records)
+
+    def get_by_id(self, annotation_id: UUID) -> AnnotationRecord | None:
+        return self._records.get(annotation_id)
+
+    def update(self, record: AnnotationRecord) -> AnnotationRecord:
+        self._records[record.id] = record
+        return record
+
+    def list_by_video_id(self, video_id: UUID) -> list[AnnotationRecord]:
+        return sorted(
+            [item for item in self._records.values() if item.video_id == video_id],
+            key=lambda item: item.timestamp_seconds,
+        )
+
+    def delete(self, annotation_id: UUID) -> bool:
+        return self._records.pop(annotation_id, None) is not None
+
+    def delete_auto_scan_by_video_id(self, video_id: UUID) -> None:
+        self._records = {
+            ann_id: item
+            for ann_id, item in self._records.items()
+            if not (item.video_id == video_id and item.source == AnnotationSource.AUTO_SCAN)
+        }
 
 
 class InMemoryVideoStorage:
@@ -83,6 +157,11 @@ class InMemoryVideoStorage:
     async def resolve_playback_url(self, stored_ref: str) -> str:
         return f"https://storage.test/signed/{stored_ref}?token=signed123"
 
+    async def download_video(self, stored_ref: str) -> bytes:
+        if stored_ref not in self.stored_objects:
+            raise StorageError("Stored video not found.")
+        return self.stored_objects[stored_ref]
+
     async def delete_video(self, stored_ref: str) -> None:
         self.stored_objects.pop(stored_ref, None)
 
@@ -94,3 +173,56 @@ class FakeDurationProber:
     async def probe_duration_seconds(self, content: bytes, suffix: str) -> float | None:
         del content, suffix
         return self._duration_seconds
+
+
+class FakeFrameSampler:
+    def __init__(self, timestamps: list[float] | None = None) -> None:
+        self._timestamps = timestamps or [0.0, 2.0, 4.0]
+
+    async def sample_frames(
+        self,
+        *,
+        video_bytes: bytes,
+        suffix: str,
+        interval_seconds: float,
+        max_frames: int,
+    ) -> list[SampledFrame]:
+        del video_bytes, suffix, interval_seconds
+        return [
+            SampledFrame(timestamp_seconds=ts, jpeg_bytes=b"\xff\xd8\xff-fake-jpeg")
+            for ts in self._timestamps[:max_frames]
+        ]
+
+
+class FakeVisionAnalyzer:
+    def __init__(self, *, should_fail: bool = False) -> None:
+        self.should_fail = should_fail
+        self.calls: list[float] = []
+
+    async def analyze_frame(
+        self,
+        *,
+        jpeg_bytes: bytes,
+        timestamp_seconds: float,
+        custom_prompt: str | None = None,
+    ) -> VisionFrameResult:
+        del jpeg_bytes, custom_prompt
+        self.calls.append(timestamp_seconds)
+        if self.should_fail:
+            raise MLInferenceError("Simulated Featherless.ai timeout.")
+        if timestamp_seconds == 2.0:
+            return VisionFrameResult(
+                has_marine_life=False,
+                summary="Turbid open water with no visible marine animals.",
+                detections=[],
+                raw_output={"has_marine_life": False},
+            )
+        return VisionFrameResult(
+            has_marine_life=True,
+            summary="An octopus and three fish swimming near harbour rocks.",
+            detections=[
+                DetectedSpecies(species_label="Octopus", count=1, notes="Center rock"),
+                DetectedSpecies(species_label="Sea Bream", count=3, notes="Midground"),
+            ],
+            raw_output={"has_marine_life": True},
+        )

@@ -19,9 +19,13 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.coverage
+backend/htmlcov/
+backend/coverage.xml
 
 # Node / Vite
 node_modules/
 frontend/dist/
+frontend/coverage/
 .vite/
 .vscode/settings.json

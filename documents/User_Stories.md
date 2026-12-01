@@ -58,16 +58,16 @@
 
 ## Epic 2: Activity Filtering ("Skip the Empty Water")
 
-### US-2.1 — Automated Frame Sampling & Analysis Trigger `P0` ⬜
+### US-2.1 — Automated Frame Sampling & Analysis Trigger `P0` ✅
 **As a** Marine Biologist,  
 **I want** the app to automatically sample frames from my uploaded video and identify where marine life is present,  
 **so that** I can skip empty-water segments and focus only on relevant moments.
 
 **Acceptance Criteria:**
-- [ ] Backend (or client-side canvas extractor) extracts representative frames at a configurable interval (e.g., every 1–2 seconds) or based on motion/visual change.
-- [ ] Frames are sent to Featherless.ai for structured analysis (whether marine life is present, species candidates, approximate count, short scene description).
-- [x] Empty-water frames are clearly separated or filterable from active frames. *(UI `Active` / `All` filter and muted scrub-bar styling are ready.)*
-- [ ] UI shows a clear loading/processing indicator while inference is running.
+- [x] Backend (or client-side canvas extractor) extracts representative frames at a configurable interval (e.g., every 1–2 seconds) or based on motion/visual change.
+- [x] Frames are sent to Featherless.ai for structured analysis (whether marine life is present, species candidates, approximate count, short scene description).
+- [x] Empty-water frames are clearly separated or filterable from active frames.
+- [x] UI shows a clear loading/processing indicator while inference is running.
 
 ---
 
@@ -94,14 +94,14 @@
 - [ ] Captures the current video frame and sends it to the FastAPI backend → Featherless.ai with an optional user prompt (e.g., *"Is that a crab or a rock?"*).
 - [ ] Returns and displays the model's response tied to that exact timestamp and saves it to the video's timeline.
 
-### US-3.3 — Verify, Correct, and Label ML Findings `P1` 🟡 *(In Progress)*
+### US-3.3 — Verify, Correct, and Label ML Findings `P1` ✅
 **As a** Marine Biologist,  
 **I want to** confirm, edit, or dismiss the species labels and counts suggested by the ML model,  
 **so that** I can turn noisy AI predictions into trustworthy biological data.
 
 **Acceptance Criteria:**
 - [x] Each detected event/frame shows editable species label, count, and biologist notes.
-- [ ] User can mark a detection as **Verified** or **False Positive / Empty Water**. *(Backend `PATCH /annotations/{id}` already supports `status`; 1-click UI buttons pending ML predictions.)*
+- [x] User can mark a detection as **Verified** or **False Positive / Empty Water**.
 - [x] Edits persist immediately via `PATCH /annotations/{id}` (or `POST /videos/{id}/annotations`).
 
 ---

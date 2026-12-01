@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_auth_provider, get_frame_sampler, get_vision_analyzer
+from app.config import Settings
+from app.infrastructure.video.frame_sampler import FfmpegFrameSampler
+from app.main import create_app
+from tests.fakes import FakeAuthProvider, FakeFrameSampler, FakeVisionAnalyzer
+
+AUTH_HEADERS = {"Authorization": f"Bearer {FakeAuthProvider.VALID_ACCESS_TOKEN}"}
+
+
+def _build_client(tmp_path: Path) -> TestClient:
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'analysis.db'}",
+        storage_backend="local",
+        supabase_url="",
+        supabase_service_key="",
+        local_upload_dir=tmp_path / "uploads",
+        public_api_base_url="http://testserver",
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_auth_provider] = lambda: FakeAuthProvider()
+    app.dependency_overrides[get_frame_sampler] = lambda: FakeFrameSampler([0.0, 2.0, 4.0])
+    app.dependency_overrides[get_vision_analyzer] = lambda: FakeVisionAnalyzer()
+    return TestClient(app)
+
+
+def test_analyze_endpoint_requires_auth(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        res = client.post(f"/videos/{uuid4()}/analyze", json={"interval_seconds": 2.0})
+        assert res.status_code == 401
+
+
+def test_analyze_endpoint_persists_frames_and_restores_on_reload(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-01.mp4", b"fake-mp4-bytes", "video/mp4")},
+        )
+        assert upload_res.status_code == 201
+        video_id = upload_res.json()["id"]
+
+        analyze_res = client.post(
+            f"/videos/{video_id}/analyze",
+            headers=AUTH_HEADERS,
+            json={"interval_seconds": 2.0, "max_frames": 6},
+        )
+        assert analyze_res.status_code == 200
+        body = analyze_res.json()
+        assert body["video"]["status"] == "ready"
+        assert body["frames_scanned"] == 3
+        assert body["active_frames_count"] == 2
+        assert body["empty_frames_count"] == 1
+        assert len(body["frame_analyses"]) == 3
+        assert len(body["annotations"]) == 4
+
+        # Reloading GET /videos/{id} restores everything without re-running ML
+        reload_res = client.get(f"/videos/{video_id}", headers=AUTH_HEADERS)
+        assert reload_res.status_code == 200
+        ws = reload_res.json()
+        assert ws["video"]["status"] == "ready"
+        assert len(ws["frame_analyses"]) == 3
+        assert len(ws["annotations"]) == 4
+
+
+def test_ffmpeg_frame_sampler_on_real_sample_clip() -> None:
+    samples = sorted(Path("../clips").rglob("*.mp4"))
+    if not samples:
+        return
+    sampler = FfmpegFrameSampler()
+    frames = asyncio.run(
+        sampler.sample_frames(
+            video_bytes=samples[0].read_bytes(),
+            suffix=".mp4",
+            interval_seconds=2.0,
+            max_frames=4,
+        )
+    )
+    assert 1 <= len(frames) <= 4
+    assert all(frame.jpeg_bytes.startswith(b"\xff\xd8") for frame in frames)

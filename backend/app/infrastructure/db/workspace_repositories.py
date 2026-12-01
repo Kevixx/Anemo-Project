@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -21,6 +22,30 @@ class SqlAlchemyFrameAnalysisRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def create_many(self, records: list[FrameAnalysisRecord]) -> list[FrameAnalysisRecord]:
+        orm_rows = [
+            FrameAnalysisORM(
+                id=record.id,
+                video_id=record.video_id,
+                timestamp_seconds=record.timestamp_seconds,
+                thumbnail_url=record.thumbnail_url,
+                has_marine_life=record.has_marine_life,
+                summary=record.summary,
+                raw_model_output=record.raw_model_output,
+                created_at=record.created_at,
+            )
+            for record in records
+        ]
+        try:
+            self._session.add_all(orm_rows)
+            self._session.commit()
+            for row in orm_rows:
+                self._session.refresh(row)
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise StorageError("Failed to save frame analyses to the database.") from exc
+        return [self._to_domain(row) for row in orm_rows]
+
     def list_by_video_id(self, video_id: UUID) -> list[FrameAnalysisRecord]:
         stmt = (
             select(FrameAnalysisORM)
@@ -31,19 +56,30 @@ class SqlAlchemyFrameAnalysisRepository:
             rows = self._session.scalars(stmt).all()
         except SQLAlchemyError as exc:
             raise StorageError("Failed to load frame analyses from the database.") from exc
-        return [
-            FrameAnalysisRecord(
-                id=row.id,
-                video_id=row.video_id,
-                timestamp_seconds=row.timestamp_seconds,
-                thumbnail_url=row.thumbnail_url,
-                has_marine_life=row.has_marine_life,
-                summary=row.summary,
-                raw_model_output=row.raw_model_output,
-                created_at=_ensure_utc(row.created_at),
+        return [self._to_domain(row) for row in rows]
+
+    def delete_by_video_id(self, video_id: UUID) -> None:
+        try:
+            self._session.execute(
+                sql_delete(FrameAnalysisORM).where(FrameAnalysisORM.video_id == video_id)
             )
-            for row in rows
-        ]
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise StorageError("Failed to clear previous frame analyses.") from exc
+
+    @staticmethod
+    def _to_domain(row: FrameAnalysisORM) -> FrameAnalysisRecord:
+        return FrameAnalysisRecord(
+            id=row.id,
+            video_id=row.video_id,
+            timestamp_seconds=row.timestamp_seconds,
+            thumbnail_url=row.thumbnail_url,
+            has_marine_life=row.has_marine_life,
+            summary=row.summary,
+            raw_model_output=row.raw_model_output,
+            created_at=_ensure_utc(row.created_at),
+        )
 
 
 class SqlAlchemyAnnotationRepository:
@@ -149,6 +185,19 @@ class SqlAlchemyAnnotationRepository:
             self._session.rollback()
             raise StorageError("Failed to delete annotation from the database.") from exc
         return True
+
+    def delete_auto_scan_by_video_id(self, video_id: UUID) -> None:
+        try:
+            self._session.execute(
+                sql_delete(AnnotationORM).where(
+                    AnnotationORM.video_id == video_id,
+                    AnnotationORM.source == AnnotationSource.AUTO_SCAN.value,
+                )
+            )
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise StorageError("Failed to clear previous auto-scan annotations.") from exc
 
     @staticmethod
     def _to_domain(row: AnnotationORM) -> AnnotationRecord:

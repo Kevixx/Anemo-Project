@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     storage_timeout_seconds: float = 60.0
     auth_timeout_seconds: float = 15.0
 
+    featherless_base_url: str = "https://api.featherless.ai/v1"
+    featherless_api_key: str = ""
+    featherless_vision_model: str = "google/gemma-4-26B-A4B-it"
+    featherless_chat_model: str = "meta-llama/Llama-3.3-70B-Instruct"
+    ml_timeout_seconds: float = 60.0
+    ml_max_concurrency: int = 3
+
     @property
     def max_upload_size_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024

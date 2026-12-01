@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { getVideoWorkspace } from '../services/videoApi';
+import type { AnalyzeVideoResponse } from '../services/analysisApi';
 import type { Annotation, VideoWorkspace } from '../types/domain';
 
 type WorkspaceLoadState = 'idle' | 'loading' | 'ready' | 'error';
@@ -81,6 +82,18 @@ export function useVideoWorkspace(videoId: string | null) {
     });
   }, []);
 
+  const applyAnalysisResult = useCallback((result: AnalyzeVideoResponse) => {
+    setWorkspace((prev) => {
+      if (!prev || prev.video.id !== result.video.id) return prev;
+      return {
+        ...prev,
+        video: result.video,
+        frame_analyses: result.frame_analyses,
+        annotations: result.annotations,
+      };
+    });
+  }, []);
+
   return {
     state,
     workspace,
@@ -89,5 +102,6 @@ export function useVideoWorkspace(videoId: string | null) {
     appendAnnotations,
     removeAnnotations,
     syncAnnotations,
+    applyAnalysisResult,
   };
 }

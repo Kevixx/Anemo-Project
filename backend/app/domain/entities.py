@@ -82,3 +82,34 @@ class VideoUploadPayload:
     filename: str
     content_type: str
     content: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class SampledFrame:
+    timestamp_seconds: float
+    jpeg_bytes: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class DetectedSpecies:
+    species_label: str
+    count: int
+    notes: str
+
+
+@dataclass(frozen=True, slots=True)
+class VisionFrameResult:
+    has_marine_life: bool
+    summary: str
+    detections: list[DetectedSpecies]
+    raw_output: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class VideoAnalysisSummary:
+    video: VideoRecord
+    frame_analyses: list[FrameAnalysisRecord]
+    annotations: list[AnnotationRecord]
+    frames_scanned: int
+    active_frames_count: int
+    empty_frames_count: int

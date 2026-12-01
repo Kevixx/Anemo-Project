@@ -10,6 +10,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useVideoRoute } from '../hooks/useVideoRoute';
 import { useVideoWorkspace } from '../hooks/useVideoWorkspace';
 import { deleteVideo, listVideos } from '../services/videoApi';
+import type { AnalyzeVideoResponse } from '../services/analysisApi';
 import type { AuthUser } from '../types/auth';
 import type { Video } from '../types/domain';
 
@@ -27,6 +28,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
     reload,
     removeAnnotations,
     syncAnnotations,
+    applyAnalysisResult,
   } = useVideoWorkspace(activeVideoId);
 
   const [videos, setVideos] = useState<Video[]>([]);
@@ -74,6 +76,16 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
       }
     },
     [activeVideoId, openUploadView],
+  );
+
+  const handleAnalysisComplete = useCallback(
+    (result: AnalyzeVideoResponse) => {
+      applyAnalysisResult(result);
+      setVideos((prev) =>
+        prev.map((item) => (item.id === result.video.id ? result.video : item)),
+      );
+    },
+    [applyAnalysisResult],
   );
 
   return (
@@ -167,6 +179,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
             workspace={workspace}
             onUploadAnother={openUploadView}
             onDeleteVideo={handleDeleteVideo}
+            onAnalysisComplete={handleAnalysisComplete}
             onAnnotationsSynced={syncAnnotations}
             onAnnotationsDeleted={removeAnnotations}
           />
