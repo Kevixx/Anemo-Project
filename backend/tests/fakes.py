@@ -177,7 +177,8 @@ class FakeDurationProber:
 
 class FakeFrameSampler:
     def __init__(self, timestamps: list[float] | None = None) -> None:
-        self._timestamps = timestamps or [0.0, 2.0, 4.0]
+        self._base_timestamps = timestamps or [0.0, 2.0, 4.0]
+        self.received_offsets: list[float] = []
 
     async def sample_frames(
         self,
@@ -186,18 +187,38 @@ class FakeFrameSampler:
         suffix: str,
         interval_seconds: float,
         max_frames: int,
+        offset_seconds: float = 0.0,
+        exclude_timestamps: list[float] | None = None,
     ) -> list[SampledFrame]:
         del video_bytes, suffix, interval_seconds
+        self.received_offsets.append(offset_seconds)
+        excluded = exclude_timestamps or []
+        shifted = [round(ts + offset_seconds, 2) for ts in self._base_timestamps[:max_frames]]
         return [
             SampledFrame(timestamp_seconds=ts, jpeg_bytes=b"\xff\xd8\xff-fake-jpeg")
-            for ts in self._timestamps[:max_frames]
+            for ts in shifted
+            if all(abs(ts - existing) >= 0.18 for existing in excluded)
         ]
+
+    async def extract_single_frame(
+        self,
+        *,
+        video_bytes: bytes,
+        suffix: str,
+        timestamp_seconds: float,
+    ) -> SampledFrame:
+        del video_bytes, suffix
+        return SampledFrame(
+            timestamp_seconds=round(max(0.0, timestamp_seconds), 2),
+            jpeg_bytes=b"\xff\xd8\xff-single-frame",
+        )
 
 
 class FakeVisionAnalyzer:
     def __init__(self, *, should_fail: bool = False) -> None:
         self.should_fail = should_fail
         self.calls: list[float] = []
+        self.custom_prompts: list[str | None] = []
 
     async def analyze_frame(
         self,
@@ -206,8 +227,9 @@ class FakeVisionAnalyzer:
         timestamp_seconds: float,
         custom_prompt: str | None = None,
     ) -> VisionFrameResult:
-        del jpeg_bytes, custom_prompt
+        del jpeg_bytes
         self.calls.append(timestamp_seconds)
+        self.custom_prompts.append(custom_prompt)
         if self.should_fail:
             raise MLInferenceError("Simulated Featherless.ai timeout.")
         if timestamp_seconds == 2.0:
@@ -221,8 +243,40 @@ class FakeVisionAnalyzer:
             has_marine_life=True,
             summary="An octopus and three fish swimming near harbour rocks.",
             detections=[
-                DetectedSpecies(species_label="Octopus", count=1, notes="Center rock"),
-                DetectedSpecies(species_label="Sea Bream", count=3, notes="Midground"),
+                DetectedSpecies(
+                    species_label="Octopus",
+                    count=1,
+                    notes="Center rock",
+                    bbox=(0.35, 0.48, 0.56, 0.84),
+                ),
+                DetectedSpecies(
+                    species_label="Sea Bream",
+                    count=3,
+                    notes="Midground",
+                    bbox=(0.12, 0.26, 0.38, 0.54),
+                ),
             ],
             raw_output={"has_marine_life": True},
+        )
+
+
+class FakeChatClient:
+    def __init__(self, *, should_fail: bool = False) -> None:
+        self.should_fail = should_fail
+        self.received_system_prompts: list[str] = []
+        self.received_messages: list[list[dict[str, str]]] = []
+
+    async def answer_question(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+    ) -> str:
+        self.received_system_prompts.append(system_prompt)
+        self.received_messages.append(messages)
+        if self.should_fail:
+            raise MLInferenceError("Simulated Featherless.ai chat outage.")
+        return (
+            "An octopus appears near the harbour rocks at [00:00] and again at [00:04], "
+            "alongside three Sea Bream. The clip is empty water around [00:02]."
         )

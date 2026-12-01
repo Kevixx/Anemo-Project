@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
 import { analyzeVideo } from '../../services/analysisApi';
@@ -28,21 +28,43 @@ export function ScanControlBar({
   const [intervalSeconds, setIntervalSeconds] = useState<number>(2);
   const [isScanning, setIsScanning] = useState(false);
   const [showTrace, setShowTrace] = useState(false);
+  const [lastPassNote, setLastPassNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const hasScan = frameAnalyses.length > 0;
   const activeFrames = frameAnalyses.filter((f) => f.has_marine_life).length;
   const emptyFrames = frameAnalyses.length - activeFrames;
 
+  const completedPasses = useMemo(() => {
+    if (frameAnalyses.length === 0) return 0;
+    let maxPass = 1;
+    for (const frame of frameAnalyses) {
+      const p = frame.raw_model_output?.scan_pass;
+      if (typeof p === 'number' && p > maxPass) {
+        maxPass = p;
+      }
+    }
+    return maxPass;
+  }, [frameAnalyses]);
+
+  const nextPass = completedPasses + 1;
+
   const handleScan = async () => {
     setIsScanning(true);
     setError(null);
+    setLastPassNote(null);
     try {
       const result = await analyzeVideo(videoId, {
         interval_seconds: intervalSeconds,
         max_frames: 8,
+        replace_existing: false,
       });
       onAnalysisComplete(result);
+      setLastPassNote(
+        `Pass ${result.scan_pass} (+${result.offset_seconds.toFixed(1)}s) · +${
+          result.new_frames_scanned
+        } new ${result.new_frames_scanned === 1 ? 'frame' : 'frames'}`,
+      );
     } catch (err) {
       setError(
         err instanceof Error
@@ -68,15 +90,23 @@ export function ScanControlBar({
           {isScanning ? (
             <div className="scan-bar__status">
               <span className="spinner spinner--xs" aria-hidden="true" />
-              <span>Sampling keyframes &amp; analysing with Featherless.ai…</span>
+              <span>
+                {hasScan
+                  ? `Pass ${nextPass}: sampling interleaved frames between prior timestamps…`
+                  : 'Pass 1: sampling keyframes & analysing with Featherless.ai…'}
+              </span>
             </div>
           ) : hasScan ? (
             <div className="scan-bar__summary">
+              <span className="summary-pill summary-pill--pass">
+                {completedPasses} {completedPasses === 1 ? 'pass' : 'passes'} ·{' '}
+                {frameAnalyses.length} frames
+              </span>
               <span className="summary-pill summary-pill--active">
-                {activeFrames} active {activeFrames === 1 ? 'frame' : 'frames'}
+                {activeFrames} active
               </span>
               <span className="summary-pill summary-pill--muted">
-                {emptyFrames} empty water skipped
+                {emptyFrames} empty skipped
               </span>
             </div>
           ) : (
@@ -119,12 +149,49 @@ export function ScanControlBar({
             type="button"
             className="btn btn--primary btn--sm"
             disabled={isScanning}
+            title={
+              hasScan
+                ? `Run pass #${nextPass}: samples midpoints between previous frames without discarding prior results`
+                : 'Sample keyframes across the clip'
+            }
             onClick={() => void handleScan()}
           >
-            {isScanning ? 'Scanning…' : hasScan ? 'Re-scan Clip' : 'Scan Video (AI)'}
+            {isScanning ? (
+              <>
+                <span className="spinner spinner--btn" aria-hidden="true" />
+                <span>Scanning…</span>
+              </>
+            ) : hasScan ? (
+              <>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M12 3 2 8l10 5 10-5-10-5Z" strokeLinejoin="round" />
+                  <path d="m2 13 10 5 10-5M2 18l10 5 10-5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>Scan Deeper</span>
+                <span className="btn-badge">#{nextPass}</span>
+              </>
+            ) : (
+              <>
+                <span>✦ Scan Video</span>
+              </>
+            )}
           </button>
         </div>
       </div>
+
+      {lastPassNote ? (
+        <div className="scan-bar__note" role="status">
+          <span className="scan-bar__note-text">✓ {lastPassNote}</span>
+          <button
+            type="button"
+            className="scan-bar__note-close"
+            onClick={() => setLastPassNote(null)}
+            aria-label="Dismiss scan note"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
 
       {error ? (
         <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />

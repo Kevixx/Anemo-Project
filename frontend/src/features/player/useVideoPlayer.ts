@@ -11,6 +11,7 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
+  const [isMediaReady, setIsMediaReady] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -20,10 +21,15 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
   useEffect(() => {
     setIsPlaying(false);
     setIsBuffering(false);
+    setIsMediaReady(false);
     setMediaError(null);
     setCurrentTime(0);
     setDuration(initialDuration ?? 0);
     setPlaybackRateState(1);
+    const element = videoRef.current;
+    if (element && element.readyState >= 2) {
+      setIsMediaReady(true);
+    }
   }, [videoKey, initialDuration]);
 
   // Smooth 60fps playhead updates while playing (instead of ~4fps timeupdate events)
@@ -69,6 +75,13 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
     },
     [duration],
   );
+
+  const pause = useCallback(() => {
+    const element = videoRef.current;
+    if (element && !element.paused) {
+      element.pause();
+    }
+  }, []);
 
   const togglePlay = useCallback(() => {
     const element = videoRef.current;
@@ -159,11 +172,13 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
     videoRef,
     isPlaying,
     isBuffering,
+    isMediaReady,
     isMuted,
     mediaError,
     currentTime,
     duration,
     playbackRate,
+    pause,
     togglePlay,
     toggleMute,
     seekTo,
@@ -171,6 +186,10 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
     setPlaybackRate,
     bindVideoEvents: {
       onLoadedMetadata: handleLoadedMetadata,
+      onLoadedData: () => {
+        setIsMediaReady(true);
+        setIsBuffering(false);
+      },
       onTimeUpdate: handleTimeUpdate,
       onPlay: () => {
         setIsPlaying(true);
@@ -185,12 +204,16 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
         setIsBuffering(false);
       },
       onWaiting: () => setIsBuffering(true),
-      onCanPlay: () => setIsBuffering(false),
+      onCanPlay: () => {
+        setIsMediaReady(true);
+        setIsBuffering(false);
+      },
       onSeeking: () => setIsBuffering(true),
       onSeeked: () => setIsBuffering(false),
       onError: () => {
         setIsPlaying(false);
         setIsBuffering(false);
+        setIsMediaReady(true);
         setMediaError('Failed to load video stream. Try refreshing the page.');
       },
     },

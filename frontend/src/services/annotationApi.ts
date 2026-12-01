@@ -1,9 +1,10 @@
-import type { Annotation, AnnotationStatus } from '../types/domain';
+import type { Annotation, AnnotationStatus, BoundingBox } from '../types/domain';
 import { requestJson, requestVoid } from './httpClient';
 
 export interface SpeciesSightingInput {
   species_label: string;
   count: number;
+  bbox?: BoundingBox | null;
 }
 
 export interface CreateAnnotationsBatchPayload {
@@ -21,6 +22,8 @@ export interface UpdateAnnotationPayload {
   count?: number;
   notes?: string;
   status?: AnnotationStatus;
+  bbox?: BoundingBox | null;
+  clear_bbox?: boolean;
 }
 
 export function createAnnotationsBatch(

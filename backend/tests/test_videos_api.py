@@ -177,7 +177,7 @@ def test_create_multi_species_annotations_batch_at_same_timestamp(tmp_path: Path
                 "timestamp_seconds": 3.25,
                 "notes": "Around the center rock",
                 "sightings": [
-                    {"species_label": "Octopus", "count": 1},
+                    {"species_label": "Octopus", "count": 1, "bbox": [0.2, 0.3, 0.55, 0.75]},
                     {"species_label": "Fish", "count": 3},
                 ],
             },
@@ -189,10 +189,23 @@ def test_create_multi_species_annotations_batch_at_same_timestamp(tmp_path: Path
             "Octopus": 1,
             "Fish": 3,
         }
+        oct_item = next(item for item in created if item["species_label"] == "Octopus")
+        assert oct_item["bbox"] == [0.2, 0.3, 0.55, 0.75]
         assert all(item["timestamp_seconds"] == 3.25 for item in created)
 
+        patch_res = client.patch(
+            f"/annotations/{oct_item['id']}",
+            headers=AUTH_HEADERS,
+            json={"bbox": [0.25, 0.35, 0.6, 0.8]},
+        )
+        assert patch_res.status_code == 200
+        assert patch_res.json()["bbox"] == [0.25, 0.35, 0.6, 0.8]
+
         workspace_res = client.get(f"/videos/{video_id}", headers=AUTH_HEADERS)
-        assert len(workspace_res.json()["annotations"]) == 2
+        reloaded = workspace_res.json()["annotations"]
+        assert len(reloaded) == 2
+        reloaded_oct = next(item for item in reloaded if item["id"] == oct_item["id"])
+        assert reloaded_oct["bbox"] == [0.25, 0.35, 0.6, 0.8]
 
 
 def test_delete_annotation_and_delete_video_cascade(tmp_path: Path) -> None:

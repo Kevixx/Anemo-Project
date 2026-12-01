@@ -22,6 +22,11 @@ def update_annotation(
     body: AnnotationUpdateRequest,
     service: Annotated[AnnotationService, Depends(get_annotation_service)],
 ) -> AnnotationResponse:
+    bbox_tuple = (
+        (body.bbox[0], body.bbox[1], body.bbox[2], body.bbox[3])
+        if body.bbox is not None
+        else None
+    )
     record = service.update_annotation(
         annotation_id=annotation_id,
         timestamp_seconds=body.timestamp_seconds,
@@ -31,6 +36,8 @@ def update_annotation(
         count=body.count,
         notes=body.notes,
         status=body.status,
+        bbox=bbox_tuple,
+        clear_bbox=body.clear_bbox,
     )
     return AnnotationResponse.from_record(record)
 

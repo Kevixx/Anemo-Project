@@ -16,12 +16,38 @@ class _ParsedDetection(BaseModel):
     species_label: str = Field(min_length=1, max_length=255)
     count: int = Field(default=1, ge=1, le=1000)
     notes: str = Field(default="", max_length=500)
+    bbox: list[float] | None = None
 
 
 class _ParsedVisionOutput(BaseModel):
     has_marine_life: bool = False
     summary: str = Field(default="", max_length=600)
     detections: list[_ParsedDetection] = Field(default_factory=list)
+
+
+def normalize_bbox(raw_bbox: list[float] | None) -> tuple[float, float, float, float] | None:
+    """Normalize [x1, y1, x2, y2] from 0..1, 0..100, or 0..1000 into canonical [0.0, 1.0]."""
+    if not raw_bbox or len(raw_bbox) != 4:
+        return None
+    try:
+        vals = [float(v) for v in raw_bbox]
+    except (TypeError, ValueError):
+        return None
+
+    max_val = max(vals)
+    if max_val <= 1.0:
+        scale = 1.0
+    elif max_val <= 100.0:
+        scale = 100.0
+    elif max_val <= 1000.0:
+        scale = 1000.0
+    else:
+        return None
+
+    x1, y1, x2, y2 = (max(0.0, min(1.0, v / scale)) for v in vals)
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return (round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4))
 
 
 def build_frame_analysis_prompt(
@@ -31,15 +57,22 @@ def build_frame_analysis_prompt(
     base = (
         f"You are a marine biology video analyst inspecting a single underwater camera frame "
         f"captured at {timestamp_seconds:.1f}s.\n"
-        "Identify any visible marine animals (e.g. fish, octopus, crab, sea bream, starfish, "
-        "jellyfish, crustacean, diver). Distinguish real animals from rocks, kelp, algae, "
-        "turbine pillars, sediment, or empty turbid water.\n"
+        "Identify and localize any visible marine animals (e.g. fish, octopus, crab, sea bream, "
+        "starfish, jellyfish, crustacean, diver). Distinguish real animals from rocks, kelp, "
+        "algae, turbine pillars, sediment, or empty turbid water.\n"
+        "For each detected animal or tight school, estimate its bounding box in [x1, y1, x2, y2] "
+        "using a 0 to 1000 integer coordinate grid (x1=left, y1=top, x2=right, y2=bottom).\n"
         "Respond ONLY with a valid JSON object matching this exact schema:\n"
         "{\n"
         '  "has_marine_life": true or false,\n'
         '  "summary": "One concise sentence describing the scene",\n'
         '  "detections": [\n'
-        '    {"species_label": "Common name", "count": 1, "notes": "Brief location/behaviour"}\n'
+        "    {\n"
+        '      "species_label": "Common name",\n'
+        '      "count": 1,\n'
+        '      "bbox": [x1, y1, x2, y2],\n'
+        '      "notes": "Brief location/behaviour"\n'
+        "    }\n"
         "  ]\n"
         "}\n"
         "If the frame shows only empty water, seabed, rocks, or structures with no visible "
@@ -102,6 +135,7 @@ def parse_vision_response(raw_text: str) -> VisionFrameResult:
             species_label=item.species_label.strip(),
             count=item.count,
             notes=item.notes.strip(),
+            bbox=normalize_bbox(item.bbox),
         )
         for item in validated.detections
         if item.species_label.strip()

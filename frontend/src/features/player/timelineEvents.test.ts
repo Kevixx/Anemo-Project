@@ -66,7 +66,7 @@ describe('timelineEvents', () => {
     expect(events[1].isActive).toBe(true);
     expect(events[1].endTimestampSeconds).toBe(6.0);
     expect(events[1].sightings).toHaveLength(2);
-    expect(events[1].title).toBe('Octopus ×1, Fish ×3');
+    expect(events[1].title).toBe('Octopus x1, Fish x3');
   });
 
   it('highlights an active segment whenever playhead is inside [start, end]', () => {

@@ -7,19 +7,23 @@ import { VideoListSidebar } from '../features/library/VideoListSidebar';
 import { VideoUploadZone } from '../features/library/VideoUploadZone';
 import { VideoWorkspaceView } from '../features/player/VideoWorkspaceView';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
+import type { AppTheme } from '../hooks/useTheme';
 import { useVideoRoute } from '../hooks/useVideoRoute';
 import { useVideoWorkspace } from '../hooks/useVideoWorkspace';
 import { deleteVideo, listVideos } from '../services/videoApi';
-import type { AnalyzeVideoResponse } from '../services/analysisApi';
+import type { WorkspaceAnalysisSnapshot } from '../services/analysisApi';
 import type { AuthUser } from '../types/auth';
 import type { Video } from '../types/domain';
 
 interface AuthenticatedShellProps {
   user: AuthUser;
+  theme: AppTheme;
+  onToggleTheme: () => void;
   onLogout: () => void;
 }
 
-function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
+function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: AuthenticatedShellProps) {
   const { activeVideoId, openVideo, openUploadView } = useVideoRoute();
   const {
     state,
@@ -29,6 +33,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
     removeAnnotations,
     syncAnnotations,
     applyAnalysisResult,
+    appendChatMessages,
   } = useVideoWorkspace(activeVideoId);
 
   const [videos, setVideos] = useState<Video[]>([]);
@@ -79,7 +84,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
   );
 
   const handleAnalysisComplete = useCallback(
-    (result: AnalyzeVideoResponse) => {
+    (result: WorkspaceAnalysisSnapshot) => {
       applyAnalysisResult(result);
       setVideos((prev) =>
         prev.map((item) => (item.id === result.video.id ? result.video : item)),
@@ -90,20 +95,48 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
 
   return (
     <div className={`app-shell ${isSidebarOpen ? '' : 'app-shell--sidebar-hidden'}`}>
-      <div className="mobile-sidebar-bar">
-        <div className="brand">
-          <span className="brand__dot" aria-hidden="true" />
-          <span className="brand__name">AnemoHub</span>
+      <div className="mobile-menu-shell">
+        <div className="mobile-sidebar-bar">
+          <div className="brand">
+            <span className="brand__dot" aria-hidden="true" />
+            <span className="brand__name">AnemoHub</span>
+          </div>
+          {!isSidebarOpen ? (
+            <button type="button" className="btn btn--primary btn--sm" onClick={openUploadView}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M12 16V4m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" strokeLinecap="round" />
+              </svg>
+              <span>Upload</span>
+            </button>
+          ) : null}
         </div>
+
+        {isSidebarOpen ? (
+          <VideoListSidebar
+            videos={videos}
+            activeVideoId={activeVideoId}
+            loadingVideoId={state === 'loading' ? activeVideoId : null}
+            isLoading={isLoadingList}
+            userEmail={user.email}
+            theme={theme}
+            onToggleTheme={onToggleTheme}
+            onSelectVideo={openVideo}
+            onDeleteVideo={handleDeleteVideo}
+            onNewUpload={openUploadView}
+            onLogout={onLogout}
+          />
+        ) : null}
+
         <button
           type="button"
-          className="btn btn--secondary btn--sm"
+          className="mobile-edge-toggle"
           onClick={() => setIsSidebarOpen((open) => !open)}
           aria-expanded={isSidebarOpen}
-          aria-label={isSidebarOpen ? 'Hide clips sidebar' : 'Show clips sidebar'}
+          aria-label={isSidebarOpen ? 'Hide clips menu' : 'Show clips menu'}
+          title={isSidebarOpen ? 'Hide clips menu' : 'Show clips menu'}
         >
-          <span>Clips ({videos.length})</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
             {isSidebarOpen ? (
               <path d="m18 15-6-6-6 6" strokeLinecap="round" strokeLinejoin="round" />
             ) : (
@@ -112,20 +145,6 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
           </svg>
         </button>
       </div>
-
-      {isSidebarOpen ? (
-        <VideoListSidebar
-          videos={videos}
-          activeVideoId={activeVideoId}
-          loadingVideoId={state === 'loading' ? activeVideoId : null}
-          isLoading={isLoadingList}
-          userEmail={user.email}
-          onSelectVideo={openVideo}
-          onDeleteVideo={handleDeleteVideo}
-          onNewUpload={openUploadView}
-          onLogout={onLogout}
-        />
-      ) : null}
 
       <button
         type="button"
@@ -137,7 +156,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
         aria-label={isSidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
         aria-expanded={isSidebarOpen}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
           {isSidebarOpen ? (
             <path d="m15 18-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
           ) : (
@@ -182,6 +201,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
             onAnalysisComplete={handleAnalysisComplete}
             onAnnotationsSynced={syncAnnotations}
             onAnnotationsDeleted={removeAnnotations}
+            onChatMessagesAdded={appendChatMessages}
           />
         ) : null}
       </main>
@@ -191,6 +211,7 @@ function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
 
 export function App() {
   const { status, user, login, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   return (
     <>
@@ -206,7 +227,12 @@ export function App() {
       ) : status === 'unauthenticated' || !user ? (
         <LoginView onLogin={login} />
       ) : (
-        <AuthenticatedShell user={user} onLogout={logout} />
+        <AuthenticatedShell
+          user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onLogout={logout}
+        />
       )}
     </>
   );

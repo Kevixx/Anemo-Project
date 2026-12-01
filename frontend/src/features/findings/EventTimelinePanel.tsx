@@ -1,12 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
 import { deleteAnnotation, updateAnnotation } from '../../services/annotationApi';
-import type { Annotation, AnnotationStatus } from '../../types/domain';
+import type { Annotation, AnnotationStatus, BoundingBox } from '../../types/domain';
 import { formatTimestamp } from '../player/formatters';
+import type { LinkedDetection } from '../player/localizedDetections';
 import type { TimelineEvent } from '../player/timelineEvents';
 import type { DraftTimeRange } from '../player/TimelineScrubBar';
 import { MarkerForm } from './MarkerForm';
+
+interface EditAnnotationRequest {
+  annotationId: string;
+  nonce: number;
+}
 
 interface EventTimelinePanelProps {
   videoId: string;
@@ -15,8 +22,24 @@ interface EventTimelinePanelProps {
   events: TimelineEvent[];
   activeEventId: string | null;
   hideEmptyWater: boolean;
+  hoveredAnnotationId: string | null;
+  selectedAnnotationId: string | null;
+  boxColorByAnnotationId: Map<string, string>;
+  editRequest: EditAnnotationRequest | null;
+  drawingRowKey: number | null;
+  isInspectingFrame: boolean;
+  onInspectCurrentTime: (timestampSeconds: number) => Promise<void>;
+  onStartDrawBox: (
+    rowKey: number,
+    speciesLabel: string,
+    onDrawn: (bbox: BoundingBox) => void,
+  ) => void;
+  onCancelDrawBox: () => void;
+  onDraftBoxesChange: (boxes: LinkedDetection[]) => void;
   onToggleHideEmptyWater: (hide: boolean) => void;
   onSeek: (seconds: number) => void;
+  onHoverAnnotation: (annotationId: string | null) => void;
+  onSelectAnnotation: (annotationId: string | null, timestampSeconds?: number) => void;
   onDraftRangeChange: (range: DraftTimeRange | null) => void;
   onAnnotationsSynced: (removedIds: string[], upserted: Annotation[]) => void;
   onAnnotationsDeleted: (annotationIds: string[]) => void;
@@ -29,8 +52,20 @@ export function EventTimelinePanel({
   events,
   activeEventId,
   hideEmptyWater,
+  hoveredAnnotationId,
+  selectedAnnotationId,
+  boxColorByAnnotationId,
+  editRequest,
+  drawingRowKey,
+  isInspectingFrame,
+  onInspectCurrentTime,
+  onStartDrawBox,
+  onCancelDrawBox,
+  onDraftBoxesChange,
   onToggleHideEmptyWater,
   onSeek,
+  onHoverAnnotation,
+  onSelectAnnotation,
   onDraftRangeChange,
   onAnnotationsSynced,
   onAnnotationsDeleted,
@@ -39,10 +74,38 @@ export function EventTimelinePanel({
   const [editingEvent, setEditingEvent] = useState<TimelineEvent | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const [updatingIds, setUpdatingIds] = useState<Set<string>>(() => new Set());
+  const [lastDismissed, setLastDismissed] = useState<{
+    ids: string[];
+    previousStatus: AnnotationStatus;
+    label: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const cardRefs = useRef<Map<string, HTMLLIElement>>(new Map());
 
   const visibleEvents = hideEmptyWater ? events.filter((item) => item.isActive) : events;
   const activeCount = events.filter((item) => item.isActive).length;
+
+  useEffect(() => {
+    if (!selectedAnnotationId) return;
+    const targetEvent = events.find((ev) =>
+      ev.sightings.some((s) => s.id === selectedAnnotationId),
+    );
+    if (!targetEvent) return;
+    const node = cardRefs.current.get(targetEvent.id);
+    node?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [selectedAnnotationId, events]);
+
+  useEffect(() => {
+    if (!editRequest) return;
+    const targetEvent = events.find((ev) =>
+      ev.sightings.some((s) => s.id === editRequest.annotationId),
+    );
+    if (!targetEvent) return;
+    setError(null);
+    setEditingEvent(targetEvent);
+    setIsFormOpen(true);
+    onSeek(targetEvent.timestampSeconds);
+  }, [editRequest, events, onSeek]);
 
   const openCreateForm = () => {
     setError(null);
@@ -85,7 +148,11 @@ export function EventTimelinePanel({
     }
   };
 
-  const handleSetMomentStatus = async (annotationIds: string[], status: AnnotationStatus) => {
+  const handleSetMomentStatus = async (
+    annotationIds: string[],
+    status: AnnotationStatus,
+    undoContext?: { previousStatus: AnnotationStatus; label: string },
+  ) => {
     if (annotationIds.length === 0) return;
     setError(null);
     setUpdatingIds((prev) => new Set([...prev, ...annotationIds]));
@@ -94,6 +161,15 @@ export function EventTimelinePanel({
         annotationIds.map((id) => updateAnnotation(id, { status })),
       );
       onAnnotationsSynced([], updated);
+      if (status === 'false_positive' && undoContext) {
+        setLastDismissed({
+          ids: annotationIds,
+          previousStatus: undoContext.previousStatus,
+          label: undoContext.label,
+        });
+      } else {
+        setLastDismissed(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update marker status.');
     } finally {
@@ -153,6 +229,31 @@ export function EventTimelinePanel({
         <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />
       ) : null}
 
+      {lastDismissed ? (
+        <div className="undo-banner" role="status">
+          <span>Dismissed {lastDismissed.label}</span>
+          <div className="undo-banner__actions">
+            <button
+              type="button"
+              className="undo-banner__btn"
+              onClick={() =>
+                void handleSetMomentStatus(lastDismissed.ids, lastDismissed.previousStatus)
+              }
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              className="scan-bar__note-close"
+              aria-label="Dismiss notice"
+              onClick={() => setLastDismissed(null)}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {isFormOpen ? (
         <MarkerForm
           key={editingEvent ? `edit-${editingEvent.id}` : 'create-new'}
@@ -160,6 +261,12 @@ export function EventTimelinePanel({
           currentTime={currentTime}
           duration={duration}
           editingEvent={editingEvent}
+          drawingRowKey={drawingRowKey}
+          isInspectingFrame={isInspectingFrame}
+          onInspectCurrentTime={onInspectCurrentTime}
+          onStartDrawBox={onStartDrawBox}
+          onCancelDrawBox={onCancelDrawBox}
+          onDraftBoxesChange={onDraftBoxesChange}
           onDraftRangeChange={onDraftRangeChange}
           onError={setError}
           onClose={closeForm}
@@ -195,14 +302,27 @@ export function EventTimelinePanel({
                   )}`
                 : formatTimestamp(item.timestampSeconds);
 
+            const hasHighlightedSighting = item.sightings.some(
+              (s) => s.id === hoveredAnnotationId || s.id === selectedAnnotationId,
+            );
+
             return (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                ref={(node) => {
+                  if (node) {
+                    cardRefs.current.set(item.id, node);
+                  } else {
+                    cardRefs.current.delete(item.id);
+                  }
+                }}
+              >
                 <div
                   role="button"
                   tabIndex={0}
                   className={`event-card event-card--${item.kind} ${
                     isCurrent ? 'event-card--current' : ''
-                  }`}
+                  } ${hasHighlightedSighting ? 'event-card--linked' : ''}`}
                   onClick={() => onSeek(item.timestampSeconds)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
@@ -260,31 +380,65 @@ export function EventTimelinePanel({
 
                   {item.sightings.length > 0 ? (
                     <div className="species-chip-row">
-                      {item.sightings.map((s) => (
-                        <span key={s.id} className="species-chip">
-                          <span className="species-chip__name">{s.speciesLabel}</span>
-                          <span className="species-chip__count">×{s.count}</span>
-                          <button
-                            type="button"
-                            className="species-chip__delete"
-                            disabled={deletingIds.has(s.id)}
-                            title={`Remove ${s.speciesLabel}`}
-                            aria-label={`Remove ${s.speciesLabel}`}
+                      {item.sightings.map((s) => {
+                        const boxColor = boxColorByAnnotationId.get(s.id);
+                        const isFocused =
+                          hoveredAnnotationId === s.id || selectedAnnotationId === s.id;
+                        return (
+                          <span
+                            key={s.id}
+                            className={`species-chip ${
+                              boxColor ? 'species-chip--localized' : ''
+                            } ${isFocused ? 'species-chip--highlighted' : ''}`}
+                            style={
+                              boxColor
+                                ? ({ ['--chip-box-color' as string]: boxColor } as CSSProperties)
+                                : undefined
+                            }
+                            onMouseEnter={() => onHoverAnnotation(s.id)}
+                            onMouseLeave={() => onHoverAnnotation(null)}
                             onClick={(event) => {
                               event.stopPropagation();
-                              void handleDeleteAnnotations([s.id]);
+                              onSelectAnnotation(
+                                selectedAnnotationId === s.id ? null : s.id,
+                                item.timestampSeconds,
+                              );
                             }}
+                            title={
+                              boxColor
+                                ? `Highlight ${s.speciesLabel} on video frame`
+                                : `Seek to ${s.speciesLabel}`
+                            }
                           >
-                            ×
-                          </button>
-                        </span>
-                      ))}
+                            {boxColor ? (
+                              <span className="species-chip__dot" aria-hidden="true" />
+                            ) : null}
+                            <span className="species-chip__name">{s.speciesLabel}</span>
+                            <span className="species-chip__count">x{s.count}</span>
+                            <button
+                              type="button"
+                              className="species-chip__delete"
+                              disabled={deletingIds.has(s.id)}
+                              title={`Remove ${s.speciesLabel}`}
+                              aria-label={`Remove ${s.speciesLabel}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void handleDeleteAnnotations([s.id]);
+                              }}
+                            >
+                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                                <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" />
+                              </svg>
+                            </button>
+                          </span>
+                        );
+                      })}
                     </div>
                   ) : null}
 
                   {item.subtitle ? <p className="event-card__desc">{item.subtitle}</p> : null}
 
-                  {item.kind === 'predicted' && momentAnnotationIds.length > 0 ? (
+                  {momentAnnotationIds.length > 0 && item.kind === 'predicted' ? (
                     <div
                       className="event-card__verify-row"
                       onClick={(event) => event.stopPropagation()}
@@ -302,10 +456,75 @@ export function EventTimelinePanel({
                         className="verify-btn verify-btn--dismiss"
                         disabled={isUpdatingMoment}
                         onClick={() =>
-                          void handleSetMomentStatus(momentAnnotationIds, 'false_positive')
+                          void handleSetMomentStatus(momentAnnotationIds, 'false_positive', {
+                            previousStatus: 'predicted',
+                            label: timeLabel,
+                          })
                         }
                       >
                         Dismiss
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {momentAnnotationIds.length > 0 &&
+                  item.kind === 'verified' &&
+                  item.hasAiSource ? (
+                    <div
+                      className="event-card__verify-row"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="verify-btn verify-btn--neutral"
+                        disabled={isUpdatingMoment}
+                        onClick={() =>
+                          void handleSetMomentStatus(momentAnnotationIds, 'predicted')
+                        }
+                      >
+                        Unverify
+                      </button>
+                      <button
+                        type="button"
+                        className="verify-btn verify-btn--dismiss"
+                        disabled={isUpdatingMoment}
+                        onClick={() =>
+                          void handleSetMomentStatus(momentAnnotationIds, 'false_positive', {
+                            previousStatus: 'verified',
+                            label: timeLabel,
+                          })
+                        }
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {momentAnnotationIds.length > 0 && item.kind === 'false_positive' ? (
+                    <div
+                      className="event-card__verify-row"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="verify-btn verify-btn--restore"
+                        disabled={isUpdatingMoment}
+                        onClick={() =>
+                          void handleSetMomentStatus(
+                            momentAnnotationIds,
+                            item.hasAiSource ? 'predicted' : 'verified',
+                          )
+                        }
+                      >
+                        ↺ Restore
+                      </button>
+                      <button
+                        type="button"
+                        className="verify-btn verify-btn--confirm"
+                        disabled={isUpdatingMoment}
+                        onClick={() => void handleSetMomentStatus(momentAnnotationIds, 'verified')}
+                      >
+                        ✓ Verify
                       </button>
                     </div>
                   ) : null}

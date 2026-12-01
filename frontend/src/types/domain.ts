@@ -12,13 +12,25 @@ export interface Video {
   created_at: string;
 }
 
+export type BoundingBox = [number, number, number, number];
+
+export interface LocalizedDetection {
+  species_label: string;
+  count: number;
+  notes?: string;
+  bbox: BoundingBox;
+}
+
 export interface FrameTraceOutput {
   model?: string;
   latency_ms?: number;
+  scan_pass?: number;
+  offset_seconds?: number;
   prompt?: string;
   raw_response?: string;
   parsed?: Record<string, unknown>;
   frame_preview_data_url?: string;
+  localized_detections?: LocalizedDetection[];
   [key: string]: unknown;
 }
 
@@ -42,6 +54,7 @@ export interface Annotation {
   species_label: string;
   count: number;
   notes: string;
+  bbox?: BoundingBox | null;
   status: AnnotationStatus;
   source: AnnotationSource;
   updated_at: string;

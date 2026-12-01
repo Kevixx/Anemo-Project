@@ -96,6 +96,7 @@ class SqlAlchemyAnnotationRepository:
             species_label=record.species_label,
             count=record.count,
             notes=record.notes,
+            bbox=list(record.bbox) if record.bbox is not None else None,
             status=record.status.value,
             source=record.source.value,
             updated_at=record.updated_at,
@@ -120,6 +121,7 @@ class SqlAlchemyAnnotationRepository:
                 species_label=record.species_label,
                 count=record.count,
                 notes=record.notes,
+                bbox=list(record.bbox) if record.bbox is not None else None,
                 status=record.status.value,
                 source=record.source.value,
                 updated_at=record.updated_at,
@@ -153,6 +155,7 @@ class SqlAlchemyAnnotationRepository:
             row.species_label = record.species_label
             row.count = record.count
             row.notes = record.notes
+            row.bbox = list(record.bbox) if record.bbox is not None else None
             row.status = record.status.value
             row.updated_at = record.updated_at
             self._session.commit()
@@ -201,6 +204,15 @@ class SqlAlchemyAnnotationRepository:
 
     @staticmethod
     def _to_domain(row: AnnotationORM) -> AnnotationRecord:
+        raw_bbox = row.bbox
+        parsed_bbox: tuple[float, float, float, float] | None = None
+        if isinstance(raw_bbox, list) and len(raw_bbox) == 4:
+            parsed_bbox = (
+                float(raw_bbox[0]),
+                float(raw_bbox[1]),
+                float(raw_bbox[2]),
+                float(raw_bbox[3]),
+            )
         return AnnotationRecord(
             id=row.id,
             video_id=row.video_id,
@@ -210,6 +222,7 @@ class SqlAlchemyAnnotationRepository:
             species_label=row.species_label,
             count=row.count,
             notes=row.notes,
+            bbox=parsed_bbox,
             status=AnnotationStatus(row.status),
             source=AnnotationSource(row.source),
             updated_at=_ensure_utc(row.updated_at),
@@ -219,6 +232,31 @@ class SqlAlchemyAnnotationRepository:
 class SqlAlchemyChatMessageRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def create(self, record: ChatMessageRecord) -> ChatMessageRecord:
+        orm_row = ChatMessageORM(
+            id=record.id,
+            video_id=record.video_id,
+            role=record.role.value,
+            content=record.content,
+            cited_timestamps=list(record.cited_timestamps),
+            created_at=record.created_at,
+        )
+        try:
+            self._session.add(orm_row)
+            self._session.commit()
+            self._session.refresh(orm_row)
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise StorageError("Failed to save chat message to the database.") from exc
+        return ChatMessageRecord(
+            id=orm_row.id,
+            video_id=orm_row.video_id,
+            role=ChatRole(orm_row.role),
+            content=orm_row.content,
+            cited_timestamps=[float(ts) for ts in (orm_row.cited_timestamps or [])],
+            created_at=_ensure_utc(orm_row.created_at),
+        )
 
     def list_by_video_id(self, video_id: UUID) -> list[ChatMessageRecord]:
         stmt = (

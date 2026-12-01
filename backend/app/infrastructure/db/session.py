@@ -19,6 +19,9 @@ def ensure_schema_columns(engine: Engine) -> None:
     if "end_timestamp_seconds" not in existing_cols:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE annotations ADD COLUMN end_timestamp_seconds FLOAT"))
+    if "bbox" not in existing_cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE annotations ADD COLUMN bbox JSON"))
 
 
 def normalize_database_url(url: str) -> str:

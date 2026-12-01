@@ -15,6 +15,7 @@ from app.domain.interfaces import (
     FrameAnalysisRepository,
     FrameSampler,
     FrameVisionAnalyzer,
+    VideoChatClient,
     VideoDurationProber,
     VideoRepository,
     VideoStorage,
@@ -27,6 +28,7 @@ from app.infrastructure.db.workspace_repositories import (
     SqlAlchemyChatMessageRepository,
     SqlAlchemyFrameAnalysisRepository,
 )
+from app.infrastructure.ml.featherless_chat import FeatherlessChatClient
 from app.infrastructure.ml.featherless_vision import FeatherlessVisionAnalyzer
 from app.infrastructure.storage.local_storage import LocalVideoStorage
 from app.infrastructure.storage.supabase_storage import SupabaseVideoStorage
@@ -34,6 +36,7 @@ from app.infrastructure.video.duration_prober import FfprobeDurationProber
 from app.infrastructure.video.frame_sampler import FfmpegFrameSampler
 from app.services.analysis_service import AnalysisService
 from app.services.annotation_service import AnnotationService
+from app.services.chat_service import ChatService
 from app.services.video_service import VideoService
 
 
@@ -127,6 +130,17 @@ def get_vision_analyzer(
     )
 
 
+def get_chat_client(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> VideoChatClient:
+    return FeatherlessChatClient(
+        base_url=settings.featherless_base_url,
+        api_key=settings.featherless_api_key,
+        model=settings.featherless_chat_model,
+        timeout_seconds=settings.ml_timeout_seconds,
+    )
+
+
 def get_video_service(
     repository: Annotated[VideoRepository, Depends(get_video_repository)],
     frame_analysis_repository: Annotated[
@@ -178,4 +192,22 @@ def get_analysis_service(
         frame_sampler=frame_sampler,
         vision_analyzer=vision_analyzer,
         max_concurrency=settings.ml_max_concurrency,
+    )
+
+
+def get_chat_service(
+    video_repository: Annotated[VideoRepository, Depends(get_video_repository)],
+    frame_analysis_repository: Annotated[
+        FrameAnalysisRepository, Depends(get_frame_analysis_repository)
+    ],
+    annotation_repository: Annotated[AnnotationRepository, Depends(get_annotation_repository)],
+    chat_message_repository: Annotated[ChatMessageRepository, Depends(get_chat_message_repository)],
+    chat_client: Annotated[VideoChatClient, Depends(get_chat_client)],
+) -> ChatService:
+    return ChatService(
+        video_repository=video_repository,
+        frame_analysis_repository=frame_analysis_repository,
+        annotation_repository=annotation_repository,
+        chat_message_repository=chat_message_repository,
+        chat_client=chat_client,
     )

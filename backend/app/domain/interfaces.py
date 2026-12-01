@@ -62,8 +62,20 @@ class FrameSampler(Protocol):
         suffix: str,
         interval_seconds: float,
         max_frames: int,
+        offset_seconds: float = 0.0,
+        exclude_timestamps: list[float] | None = None,
     ) -> list[SampledFrame]:
         """Extract representative JPEG keyframes across the clip."""
+        ...
+
+    async def extract_single_frame(
+        self,
+        *,
+        video_bytes: bytes,
+        suffix: str,
+        timestamp_seconds: float,
+    ) -> SampledFrame:
+        """Extract one JPEG frame at a specific timestamp."""
         ...
 
 
@@ -76,6 +88,17 @@ class FrameVisionAnalyzer(Protocol):
         custom_prompt: str | None = None,
     ) -> VisionFrameResult:
         """Analyse a single underwater video frame for marine life."""
+        ...
+
+
+class VideoChatClient(Protocol):
+    async def answer_question(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+    ) -> str:
+        """Generate a grounded biologist-friendly answer from video analysis context."""
         ...
 
 
@@ -116,4 +139,6 @@ class AnnotationRepository(Protocol):
 
 
 class ChatMessageRepository(Protocol):
+    def create(self, record: ChatMessageRecord) -> ChatMessageRecord: ...
+
     def list_by_video_id(self, video_id: UUID) -> list[ChatMessageRecord]: ...

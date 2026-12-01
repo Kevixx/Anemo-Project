@@ -8,8 +8,14 @@ interface PlayerControlsProps {
   playbackRate: number;
   hasPreviousEvent: boolean;
   hasNextEvent: boolean;
+  showBoxes: boolean;
+  hasLocalizedBoxes: boolean;
+  isInspectOpen: boolean;
+  isInspecting: boolean;
   onTogglePlay: () => void;
   onToggleMute: () => void;
+  onToggleBoxes: () => void;
+  onToggleInspect: () => void;
   onStepBy: (deltaSeconds: number) => void;
   onJumpPreviousEvent: () => void;
   onJumpNextEvent: () => void;
@@ -26,8 +32,14 @@ export function PlayerControls({
   playbackRate,
   hasPreviousEvent,
   hasNextEvent,
+  showBoxes,
+  hasLocalizedBoxes,
+  isInspectOpen,
+  isInspecting,
   onTogglePlay,
   onToggleMute,
+  onToggleBoxes,
+  onToggleInspect,
   onStepBy,
   onJumpPreviousEvent,
   onJumpNextEvent,
@@ -154,6 +166,62 @@ export function PlayerControls({
               />
             </svg>
           )}
+        </button>
+
+        {hasLocalizedBoxes ? (
+          <button
+            type="button"
+            className={`icon-btn ${showBoxes ? "icon-btn--active" : ""}`}
+            onClick={onToggleBoxes}
+            aria-pressed={showBoxes}
+            title={showBoxes ? "Hide AI bounding boxes" : "Show AI bounding boxes"}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path
+                d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
+            </svg>
+            <span className="icon-btn__label">Boxes</span>
+          </button>
+        ) : null}
+
+        <button
+          type="button"
+          className={`icon-btn ${isInspectOpen ? "icon-btn--active" : ""}`}
+          onClick={onToggleInspect}
+          disabled={isInspecting}
+          aria-expanded={isInspectOpen}
+          title="Ask AI to scan this exact frame"
+        >
+          {isInspecting ? (
+            <span className="spinner spinner--xs" aria-hidden="true" />
+          ) : (
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m21 21-4.35-4.35" strokeLinecap="round" />
+              <path d="M11 8v6M8 11h6" strokeLinecap="round" />
+            </svg>
+          )}
+          <span className="icon-btn__label">
+            {isInspecting ? "Scanning…" : "Inspect"}
+          </span>
         </button>
       </div>
 

@@ -70,6 +70,37 @@ def test_analyze_endpoint_persists_frames_and_restores_on_reload(tmp_path: Path)
         assert len(ws["annotations"]) == 4
 
 
+def test_inspect_frame_endpoint_persists_finding_with_custom_prompt(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-01.mp4", b"fake-mp4-bytes", "video/mp4")},
+        )
+        video_id = upload_res.json()["id"]
+
+        res = client.post(
+            f"/videos/{video_id}/inspect-frame",
+            headers=AUTH_HEADERS,
+            json={"timestamp_seconds": 3.45, "prompt": "Is that an octopus near the rock?"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["video"]["status"] == "ready"
+        assert body["frame_analysis"]["timestamp_seconds"] == 3.45
+        assert body["frame_analysis"]["raw_model_output"]["inspection_mode"] == "single_frame"
+        assert (
+            body["frame_analysis"]["raw_model_output"]["custom_prompt"]
+            == "Is that an octopus near the rock?"
+        )
+        assert len(body["new_annotations"]) == 2
+        assert all(item["source"] == "frame_inspect" for item in body["new_annotations"])
+
+        ws = client.get(f"/videos/{video_id}", headers=AUTH_HEADERS).json()
+        assert len(ws["frame_analyses"]) == 1
+        assert len(ws["annotations"]) == 2
+
+
 def test_ffmpeg_frame_sampler_on_real_sample_clip() -> None:
     samples = sorted(Path("../clips").rglob("*.mp4"))
     if not samples:

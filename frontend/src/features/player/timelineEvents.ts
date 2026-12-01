@@ -1,4 +1,4 @@
-import type { Annotation, FrameAnalysis } from '../../types/domain';
+import type { Annotation, BoundingBox, FrameAnalysis } from '../../types/domain';
 
 export type TimelineEventKind =
   | 'verified'
@@ -11,6 +11,7 @@ export interface TimelineSighting {
   id: string;
   speciesLabel: string;
   count: number;
+  bbox?: BoundingBox | null;
 }
 
 export interface TimelineEvent {
@@ -21,6 +22,7 @@ export interface TimelineEvent {
   subtitle: string;
   kind: TimelineEventKind;
   isActive: boolean;
+  hasAiSource: boolean;
   sightings: TimelineSighting[];
   badgeLabel: string;
 }
@@ -75,6 +77,7 @@ function groupAnnotationsByMoment(
       id: item.id,
       speciesLabel: item.species_label,
       count: item.count,
+      bbox: item.bbox ?? null,
     }));
 
     const firstNote = items.find((item) => item.notes.trim().length > 0)?.notes.trim();
@@ -83,12 +86,14 @@ function groupAnnotationsByMoment(
       : undefined;
     const subtitle = firstNote || linkedFrame?.summary || '';
 
-    const summaryTitle = sightings.map((s) => `${s.speciesLabel} ×${s.count}`).join(', ');
+    const summaryTitle = sightings.map((s) => `${s.speciesLabel} x${s.count}`).join(', ');
     const startSec = items[0].timestamp_seconds;
     const endSec =
       items[0].end_timestamp_seconds !== null && items[0].end_timestamp_seconds > startSec
         ? items[0].end_timestamp_seconds
         : null;
+
+    const hasAiSource = items.some((item) => item.source !== 'biologist');
 
     events.push({
       id: `moment-${groupKey}`,
@@ -98,6 +103,7 @@ function groupAnnotationsByMoment(
       subtitle,
       kind,
       isActive,
+      hasAiSource,
       sightings,
       badgeLabel,
     });
@@ -116,6 +122,7 @@ function mapUnannotatedFrameEvent(frame: FrameAnalysis): TimelineEvent {
       frame.summary || (frame.has_marine_life ? 'Activity flagged by scan.' : 'No species detected.'),
     kind: frame.has_marine_life ? 'active_frame' : 'empty_water',
     isActive: frame.has_marine_life,
+    hasAiSource: true,
     sightings: [],
     badgeLabel: frame.has_marine_life ? 'Active frame' : 'Empty water',
   };

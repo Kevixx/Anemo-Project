@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { StatusBadge } from '../../components/StatusBadge';
+import type { AppTheme } from '../../hooks/useTheme';
 import type { Video } from '../../types/domain';
 import { formatCreatedAt, formatTimestamp } from '../player/formatters';
 
@@ -10,6 +11,8 @@ interface VideoListSidebarProps {
   loadingVideoId: string | null;
   isLoading: boolean;
   userEmail: string;
+  theme: AppTheme;
+  onToggleTheme: () => void;
   onSelectVideo: (videoId: string) => void;
   onDeleteVideo: (videoId: string) => Promise<void>;
   onNewUpload: () => void;
@@ -22,6 +25,8 @@ export function VideoListSidebar({
   loadingVideoId,
   isLoading,
   userEmail,
+  theme,
+  onToggleTheme,
   onSelectVideo,
   onDeleteVideo,
   onNewUpload,
@@ -47,8 +52,12 @@ export function VideoListSidebar({
           <span className="brand__dot" aria-hidden="true" />
           <span className="brand__name">AnemoHub</span>
         </div>
-        <button type="button" className="btn btn--primary btn--sm" onClick={onNewUpload}>
-          + Upload
+        <button type="button" className="btn btn--primary btn--sm btn--upload" onClick={onNewUpload}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" strokeLinecap="round" />
+          </svg>
+          <span>Upload</span>
         </button>
       </div>
 
@@ -90,59 +99,93 @@ export function VideoListSidebar({
                         {video.filename}
                       </span>
                       <div className="video-list__controls">
-                        {loadingVideoId === video.id ? (
-                          <span className="spinner spinner--xs" aria-label="Loading clip" />
-                        ) : (
-                          <StatusBadge status={video.status} />
-                        )}
-                        {!isConfirming ? (
-                          <button
-                            type="button"
-                            className="delete-icon-btn"
-                            title={`Delete ${video.filename}`}
-                            aria-label={`Delete ${video.filename}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setConfirmingId(video.id);
-                            }}
+                        {isConfirming ? (
+                          <div
+                            className="video-list__confirm-icons"
+                            onClick={(event) => event.stopPropagation()}
                           >
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </button>
-                        ) : null}
+                            <button
+                              type="button"
+                              className="confirm-icon-btn confirm-icon-btn--danger"
+                              disabled={isDeleting}
+                              title={`Confirm delete ${video.filename}`}
+                              aria-label={`Confirm delete ${video.filename}`}
+                              onClick={() => void handleDelete(video.id)}
+                            >
+                              {isDeleting ? (
+                                <span className="spinner spinner--btn" aria-hidden="true" />
+                              ) : (
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.5"
+                                >
+                                  <path
+                                    d="M20 6 9 17l-5-5"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </svg>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="confirm-icon-btn confirm-icon-btn--cancel"
+                              disabled={isDeleting}
+                              title="Cancel delete"
+                              aria-label="Cancel delete"
+                              onClick={() => setConfirmingId(null)}
+                            >
+                              <svg
+                                width="13"
+                                height="13"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.3"
+                              >
+                                <path
+                                  d="M18 6 6 18M6 6l12 12"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            {loadingVideoId === video.id ? (
+                              <span className="spinner spinner--xs" aria-label="Loading clip" />
+                            ) : (
+                              <StatusBadge status={video.status} />
+                            )}
+                            <button
+                              type="button"
+                              className="delete-icon-btn"
+                              title={`Delete ${video.filename}`}
+                              aria-label={`Delete ${video.filename}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setConfirmingId(video.id);
+                              }}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    {isConfirming ? (
-                      <div
-                        className="video-list__confirm"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          className="btn btn--danger btn--xs"
-                          disabled={isDeleting}
-                          onClick={() => void handleDelete(video.id)}
-                        >
-                          {isDeleting ? 'Deleting…' : 'Confirm'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--xs"
-                          disabled={isDeleting}
-                          onClick={() => setConfirmingId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="video-list__meta">
-                        <span>{formatTimestamp(video.duration_seconds)}</span>
-                        <span>·</span>
-                        <span>{formatCreatedAt(video.created_at)}</span>
-                      </div>
-                    )}
+                    <div className="video-list__meta">
+                      <span>{formatTimestamp(video.duration_seconds)}</span>
+                      <span>·</span>
+                      <span>{formatCreatedAt(video.created_at)}</span>
+                    </div>
                   </div>
                 </li>
               );
@@ -155,9 +198,42 @@ export function VideoListSidebar({
         <span className="sidebar__user" title={userEmail}>
           {userEmail}
         </span>
-        <button type="button" className="btn btn--secondary btn--sm" onClick={onLogout}>
-          Sign Out
-        </button>
+        <div className="sidebar__footer-actions">
+          <button
+            type="button"
+            className="footer-icon-btn"
+            onClick={onToggleTheme}
+            title={theme === 'ocean-dark' ? 'Switch to light ocean theme' : 'Switch to dark ocean theme'}
+            aria-label={theme === 'ocean-dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {theme === 'ocean-dark' ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="footer-icon-btn footer-icon-btn--danger"
+            onClick={onLogout}
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="m16 17 5-5-5-5M21 12H9" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
       </div>
     </aside>
   );

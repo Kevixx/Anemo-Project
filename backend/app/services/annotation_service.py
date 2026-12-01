@@ -28,6 +28,7 @@ class AnnotationService:
         species_label: str,
         count: int,
         notes: str,
+        bbox: tuple[float, float, float, float] | None = None,
     ) -> AnnotationRecord:
         self._ensure_video_exists(video_id)
         record = self._build_biologist_record(
@@ -37,6 +38,7 @@ class AnnotationService:
             species_label=species_label,
             count=count,
             notes=notes,
+            bbox=bbox,
             now=datetime.now(UTC),
         )
         return self._annotation_repository.create(record)
@@ -48,7 +50,7 @@ class AnnotationService:
         timestamp_seconds: float,
         end_timestamp_seconds: float | None,
         notes: str,
-        sightings: list[tuple[str, int]],
+        sightings: list[tuple[str, int, tuple[float, float, float, float] | None]],
     ) -> list[AnnotationRecord]:
         self._ensure_video_exists(video_id)
         now = datetime.now(UTC)
@@ -60,9 +62,10 @@ class AnnotationService:
                 species_label=species_label,
                 count=count,
                 notes=notes,
+                bbox=bbox,
                 now=now,
             )
-            for species_label, count in sightings
+            for species_label, count, bbox in sightings
         ]
         return self._annotation_repository.create_many(records)
 
@@ -77,6 +80,8 @@ class AnnotationService:
         count: int | None = None,
         notes: str | None = None,
         status: AnnotationStatus | None = None,
+        bbox: tuple[float, float, float, float] | None = None,
+        clear_bbox: bool = False,
     ) -> AnnotationRecord:
         existing = self._annotation_repository.get_by_id(annotation_id)
         if existing is None:
@@ -111,6 +116,8 @@ class AnnotationService:
                 else None
             )
 
+        next_bbox = None if clear_bbox else (bbox if bbox is not None else existing.bbox)
+
         updated = AnnotationRecord(
             id=existing.id,
             video_id=existing.video_id,
@@ -122,6 +129,7 @@ class AnnotationService:
             ),
             count=count if count is not None else existing.count,
             notes=notes.strip() if notes is not None else existing.notes,
+            bbox=next_bbox,
             status=status if status is not None else existing.status,
             source=existing.source,
             updated_at=datetime.now(UTC),
@@ -152,6 +160,7 @@ class AnnotationService:
         species_label: str,
         count: int,
         notes: str,
+        bbox: tuple[float, float, float, float] | None,
         now: datetime,
     ) -> AnnotationRecord:
         start = round(timestamp_seconds, 2)
@@ -169,6 +178,7 @@ class AnnotationService:
             species_label=species_label.strip(),
             count=count,
             notes=notes.strip(),
+            bbox=bbox,
             status=AnnotationStatus.VERIFIED,
             source=AnnotationSource.BIOLOGIST,
             updated_at=now,

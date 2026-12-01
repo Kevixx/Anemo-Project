@@ -8,22 +8,31 @@ from fastapi import APIRouter, Depends, File, UploadFile, status
 from app.api.deps import (
     get_analysis_service,
     get_annotation_service,
+    get_chat_service,
     get_current_user,
     get_video_service,
 )
 from app.config import Settings, get_settings
 from app.domain.entities import VideoUploadPayload
 from app.exceptions import PayloadTooLargeError
-from app.schemas.analysis import AnalyzeVideoRequest, AnalyzeVideoResponse
+from app.schemas.analysis import (
+    AnalyzeVideoRequest,
+    AnalyzeVideoResponse,
+    InspectFrameRequest,
+    InspectFrameResponse,
+)
+from app.schemas.chat import ChatAskRequest, ChatAskResponse
 from app.schemas.video import (
     AnnotationBatchCreateRequest,
     AnnotationCreateRequest,
     AnnotationResponse,
+    ChatMessageResponse,
     VideoResponse,
     VideoWorkspaceResponse,
 )
 from app.services.analysis_service import AnalysisService
 from app.services.annotation_service import AnnotationService
+from app.services.chat_service import ChatService
 from app.services.video_service import VideoService
 
 router = APIRouter(
@@ -102,8 +111,29 @@ async def analyze_video(
         video_id=video_id,
         interval_seconds=params.interval_seconds,
         max_frames=params.max_frames,
+        replace_existing=params.replace_existing,
     )
     return AnalyzeVideoResponse.from_summary(summary)
+
+
+@router.post("/{video_id}/inspect-frame", response_model=InspectFrameResponse)
+async def inspect_video_frame(
+    video_id: UUID,
+    body: InspectFrameRequest,
+    service: Annotated[AnalysisService, Depends(get_analysis_service)],
+) -> InspectFrameResponse:
+    summary = await service.inspect_frame(
+        video_id=video_id,
+        timestamp_seconds=body.timestamp_seconds,
+        custom_prompt=body.prompt,
+    )
+    return InspectFrameResponse.from_summary(summary)
+
+
+def _to_bbox_tuple(bbox: list[float] | None) -> tuple[float, float, float, float] | None:
+    if bbox is None:
+        return None
+    return (bbox[0], bbox[1], bbox[2], bbox[3])
 
 
 @router.post(
@@ -123,6 +153,7 @@ def create_video_annotation(
         species_label=body.species_label,
         count=body.count,
         notes=body.notes,
+        bbox=_to_bbox_tuple(body.bbox),
     )
     return AnnotationResponse.from_record(record)
 
@@ -142,6 +173,29 @@ def create_video_annotations_batch(
         timestamp_seconds=body.timestamp_seconds,
         end_timestamp_seconds=body.end_timestamp_seconds,
         notes=body.notes,
-        sightings=[(item.species_label, item.count) for item in body.sightings],
+        sightings=[
+            (item.species_label, item.count, _to_bbox_tuple(item.bbox))
+            for item in body.sightings
+        ],
     )
     return [AnnotationResponse.from_record(record) for record in records]
+
+
+@router.post(
+    "/{video_id}/chat",
+    response_model=ChatAskResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ask_video_question(
+    video_id: UUID,
+    body: ChatAskRequest,
+    service: Annotated[ChatService, Depends(get_chat_service)],
+) -> ChatAskResponse:
+    user_record, assistant_record = await service.ask_video(
+        video_id=video_id,
+        question=body.question,
+    )
+    return ChatAskResponse(
+        user_message=ChatMessageResponse.from_record(user_record),
+        assistant_message=ChatMessageResponse.from_record(assistant_record),
+    )

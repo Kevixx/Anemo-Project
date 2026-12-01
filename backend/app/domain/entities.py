@@ -57,6 +57,7 @@ class AnnotationRecord:
     source: AnnotationSource
     updated_at: datetime
     end_timestamp_seconds: float | None = None
+    bbox: tuple[float, float, float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +96,7 @@ class DetectedSpecies:
     species_label: str
     count: int
     notes: str
+    bbox: tuple[float, float, float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,5 +113,17 @@ class VideoAnalysisSummary:
     frame_analyses: list[FrameAnalysisRecord]
     annotations: list[AnnotationRecord]
     frames_scanned: int
+    new_frames_scanned: int
+    scan_pass: int
+    offset_seconds: float
     active_frames_count: int
     empty_frames_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class FrameInspectionSummary:
+    video: VideoRecord
+    frame_analysis: FrameAnalysisRecord
+    new_annotations: list[AnnotationRecord]
+    frame_analyses: list[FrameAnalysisRecord]
+    annotations: list[AnnotationRecord]

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { getVideoWorkspace } from '../services/videoApi';
-import type { AnalyzeVideoResponse } from '../services/analysisApi';
-import type { Annotation, VideoWorkspace } from '../types/domain';
+import type { WorkspaceAnalysisSnapshot } from '../services/analysisApi';
+import type { Annotation, ChatMessage, VideoWorkspace } from '../types/domain';
 
 type WorkspaceLoadState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -82,7 +82,7 @@ export function useVideoWorkspace(videoId: string | null) {
     });
   }, []);
 
-  const applyAnalysisResult = useCallback((result: AnalyzeVideoResponse) => {
+  const applyAnalysisResult = useCallback((result: WorkspaceAnalysisSnapshot) => {
     setWorkspace((prev) => {
       if (!prev || prev.video.id !== result.video.id) return prev;
       return {
@@ -90,6 +90,22 @@ export function useVideoWorkspace(videoId: string | null) {
         video: result.video,
         frame_analyses: result.frame_analyses,
         annotations: result.annotations,
+      };
+    });
+  }, []);
+
+  const appendChatMessages = useCallback((added: ChatMessage[]) => {
+    if (added.length === 0) return;
+    const targetVideoId = added[0].video_id;
+    setWorkspace((prev) => {
+      if (!prev || prev.video.id !== targetVideoId) return prev;
+      const existingIds = new Set(prev.chat_messages.map((item) => item.id));
+      return {
+        ...prev,
+        chat_messages: [
+          ...prev.chat_messages,
+          ...added.filter((item) => !existingIds.has(item.id)),
+        ],
       };
     });
   }, []);
@@ -103,5 +119,6 @@ export function useVideoWorkspace(videoId: string | null) {
     removeAnnotations,
     syncAnnotations,
     applyAnalysisResult,
+    appendChatMessages,
   };
 }
