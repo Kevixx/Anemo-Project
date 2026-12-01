@@ -1,0 +1,52 @@
+import type { Annotation, AnnotationStatus } from '../types/domain';
+import { requestJson, requestVoid } from './httpClient';
+
+export interface SpeciesSightingInput {
+  species_label: string;
+  count: number;
+}
+
+export interface CreateAnnotationsBatchPayload {
+  timestamp_seconds: number;
+  end_timestamp_seconds?: number | null;
+  notes: string;
+  sightings: SpeciesSightingInput[];
+}
+
+export interface UpdateAnnotationPayload {
+  timestamp_seconds?: number;
+  end_timestamp_seconds?: number | null;
+  clear_end_timestamp?: boolean;
+  species_label?: string;
+  count?: number;
+  notes?: string;
+  status?: AnnotationStatus;
+}
+
+export function createAnnotationsBatch(
+  videoId: string,
+  payload: CreateAnnotationsBatchPayload,
+): Promise<Annotation[]> {
+  return requestJson<Annotation[]>(`/videos/${encodeURIComponent(videoId)}/annotations/batch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAnnotation(
+  annotationId: string,
+  payload: UpdateAnnotationPayload,
+): Promise<Annotation> {
+  return requestJson<Annotation>(`/annotations/${encodeURIComponent(annotationId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAnnotation(annotationId: string): Promise<void> {
+  return requestVoid(`/annotations/${encodeURIComponent(annotationId)}`, {
+    method: 'DELETE',
+  });
+}

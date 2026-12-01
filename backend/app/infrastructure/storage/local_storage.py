@@ -37,6 +37,17 @@ class LocalVideoStorage:
     async def resolve_playback_url(self, stored_ref: str) -> str:
         return stored_ref
 
+    async def delete_video(self, stored_ref: str) -> None:
+        filename = Path(stored_ref.split("?")[0]).name
+        if not filename:
+            return
+        target_path = self._upload_dir / filename
+        await run_in_threadpool(self._unlink_if_exists, target_path)
+
     def _write_bytes(self, target_path: Path, content: bytes) -> None:
         self._upload_dir.mkdir(parents=True, exist_ok=True)
         target_path.write_bytes(content)
+
+    @staticmethod
+    def _unlink_if_exists(target_path: Path) -> None:
+        target_path.unlink(missing_ok=True)

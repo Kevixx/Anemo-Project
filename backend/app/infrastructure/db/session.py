@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import Settings
@@ -8,6 +8,17 @@ from app.config import Settings
 
 class Base(DeclarativeBase):
     pass
+
+
+def ensure_schema_columns(engine: Engine) -> None:
+    """Apply lightweight additive column migrations for existing databases."""
+    inspector = inspect(engine)
+    if "annotations" not in inspector.get_table_names():
+        return
+    existing_cols = {col["name"] for col in inspector.get_columns("annotations")}
+    if "end_timestamp_seconds" not in existing_cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE annotations ADD COLUMN end_timestamp_seconds FLOAT"))
 
 
 def normalize_database_url(url: str) -> str:

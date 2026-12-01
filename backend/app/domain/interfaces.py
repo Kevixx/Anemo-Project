@@ -3,7 +3,14 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.entities import AuthenticatedUser, AuthSession, VideoRecord
+from app.domain.entities import (
+    AnnotationRecord,
+    AuthenticatedUser,
+    AuthSession,
+    ChatMessageRecord,
+    FrameAnalysisRecord,
+    VideoRecord,
+)
 
 
 class AuthProvider(Protocol):
@@ -29,6 +36,10 @@ class VideoStorage(Protocol):
         """Resolve a stored object reference into a playable (possibly signed) URL."""
         ...
 
+    async def delete_video(self, stored_ref: str) -> None:
+        """Remove a stored video object if it exists."""
+        ...
+
 
 class VideoDurationProber(Protocol):
     async def probe_duration_seconds(self, content: bytes, suffix: str) -> float | None:
@@ -42,3 +53,27 @@ class VideoRepository(Protocol):
     def get_by_id(self, video_id: UUID) -> VideoRecord | None: ...
 
     def list_all(self) -> list[VideoRecord]: ...
+
+    def delete(self, video_id: UUID) -> bool: ...
+
+
+class FrameAnalysisRepository(Protocol):
+    def list_by_video_id(self, video_id: UUID) -> list[FrameAnalysisRecord]: ...
+
+
+class AnnotationRepository(Protocol):
+    def create(self, record: AnnotationRecord) -> AnnotationRecord: ...
+
+    def create_many(self, records: list[AnnotationRecord]) -> list[AnnotationRecord]: ...
+
+    def get_by_id(self, annotation_id: UUID) -> AnnotationRecord | None: ...
+
+    def update(self, record: AnnotationRecord) -> AnnotationRecord: ...
+
+    def list_by_video_id(self, video_id: UUID) -> list[AnnotationRecord]: ...
+
+    def delete(self, annotation_id: UUID) -> bool: ...
+
+
+class ChatMessageRepository(Protocol):
+    def list_by_video_id(self, video_id: UUID) -> list[ChatMessageRecord]: ...

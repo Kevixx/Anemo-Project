@@ -7,11 +7,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import auth, health, videos
+from app.api.routes import annotations, auth, health, videos
 from app.config import Settings, get_settings
 from app.exceptions import register_exception_handlers
 from app.infrastructure.db import models as _models  # noqa: F401
-from app.infrastructure.db.session import Base, build_engine, build_session_factory
+from app.infrastructure.db.session import (
+    Base,
+    build_engine,
+    build_session_factory,
+    ensure_schema_columns,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -22,6 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         Base.metadata.create_all(bind=engine)
+        ensure_schema_columns(engine)
         if app_settings.effective_storage_backend == "local":
             app_settings.local_upload_dir.mkdir(parents=True, exist_ok=True)
         yield
@@ -45,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(videos.router)
+    app.include_router(annotations.router)
 
     if app_settings.effective_storage_backend == "local":
         app_settings.local_upload_dir.mkdir(parents=True, exist_ok=True)

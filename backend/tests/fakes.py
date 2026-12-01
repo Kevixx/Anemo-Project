@@ -57,6 +57,9 @@ class InMemoryVideoRepository:
             reverse=True,
         )
 
+    def delete(self, video_id: UUID) -> bool:
+        return self._records.pop(video_id, None) is not None
+
 
 class InMemoryVideoStorage:
     def __init__(self, *, should_fail: bool = False) -> None:
@@ -79,6 +82,9 @@ class InMemoryVideoStorage:
 
     async def resolve_playback_url(self, stored_ref: str) -> str:
         return f"https://storage.test/signed/{stored_ref}?token=signed123"
+
+    async def delete_video(self, stored_ref: str) -> None:
+        self.stored_objects.pop(stored_ref, None)
 
 
 class FakeDurationProber:

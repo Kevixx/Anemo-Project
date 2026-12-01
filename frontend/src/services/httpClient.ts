@@ -133,6 +133,47 @@ export async function requestJson<T>(path: string, options?: RequestOptions): Pr
   return (await response.json()) as T;
 }
 
+export async function requestVoid(path: string, options?: RequestOptions): Promise<void> {
+  const { skipAuth = false, ...init } = options ?? {};
+  const url = `${API_BASE_URL}${path}`;
+
+  const execute = async () => {
+    try {
+      return await fetch(url, {
+        ...init,
+        headers: buildAuthHeaders(skipAuth, init.headers),
+      });
+    } catch {
+      throw new ApiRequestError(
+        'Unable to reach the AnemoHub API server. Make sure the backend is running.',
+        0,
+        'network_error',
+      );
+    }
+  };
+
+  let response = await execute();
+
+  if (response.status === 401 && !skipAuth) {
+    const refreshedToken = await tryRefreshAccessToken();
+    if (refreshedToken) {
+      response = await execute();
+    }
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 && !skipAuth) {
+      notifyUnauthorized();
+    }
+    const text = await response.text();
+    const { detail, code } = parseErrorPayload(
+      text,
+      `Request failed with HTTP ${response.status}.`,
+    );
+    throw new ApiRequestError(detail, response.status, code);
+  }
+}
+
 function sendMultipartUpload<T>(
   path: string,
   file: File,

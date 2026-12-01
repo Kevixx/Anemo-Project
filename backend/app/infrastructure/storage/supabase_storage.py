@@ -98,6 +98,25 @@ class SupabaseVideoStorage:
             return f"{self._base_url}{signed_path}"
         return f"{self._base_url}/storage/v1{signed_path}"
 
+    async def delete_video(self, stored_ref: str) -> None:
+        object_key = self._extract_object_key(stored_ref)
+        if object_key is None:
+            return
+
+        encoded_key = quote(object_key.lstrip("/"), safe="/")
+        delete_url = f"{self._base_url}/storage/v1/object/{self._bucket}/{encoded_key}"
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+                response = await client.delete(delete_url, headers=self._auth_headers())
+        except httpx.HTTPError:
+            return
+
+        if response.status_code not in (200, 204, 400, 404):
+            raise StorageError(
+                f"Supabase Storage delete failed (HTTP {response.status_code}): "
+                f"{response.text[:200]}"
+            )
+
     def _auth_headers(self) -> dict[str, str]:
         headers = {"apikey": self._service_key}
         if not self._service_key.startswith("sb_"):

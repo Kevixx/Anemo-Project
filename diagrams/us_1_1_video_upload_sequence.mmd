@@ -3,50 +3,87 @@ sequenceDiagram
     actor User as Marine Biologist
     participant UI as React Frontend (Vercel)
     participant API as FastAPI Backend (Railway)
+    participant Auth as Supabase Auth (JWT)
     participant Prober as FfprobeDurationProber
-    participant Storage as Supabase Object Storage
+    participant Storage as Supabase Private Storage
     participant DB as Supabase PostgreSQL
 
-    User->>UI: Drag & drop or select video clip (.mp4 / .mov / .webm)
-    UI->>UI: validateVideoFile() (format, MIME, <= 50 MB)
-
-    alt Client validation fails
-        UI-->>User: Show AlertBanner with validation error
-    else Valid video file
-        UI->>API: POST /videos (multipart/form-data via XHR)
-        loop While uploading bytes
-            UI-->>User: Update ProgressBar (0% -> 100%)
+    rect rgb(20, 38, 56)
+        Note over User,Auth: 1. Invite-Only Sign In (JWT)
+        User->>UI: Enter email & password in LoginView
+        UI->>API: POST /auth/login { email, password }
+        API->>Auth: POST /auth/v1/token?grant_type=password (apikey)
+        alt Invalid credentials
+            Auth-->>API: 400 / 401
+            API-->>UI: 401 JSON { detail, code: "unauthorized" }
+            UI-->>User: Show error banner
+        else Valid invited user
+            Auth-->>API: access_token (JWT), refresh_token, user
+            API-->>UI: 200 OK (AuthSessionResponse)
+            UI->>UI: Save JWT session in tokenStore (localStorage)
         end
+    end
 
-        API->>API: Read bounded stream (<= 50 MB) & validate metadata
+    rect rgb(16, 46, 58)
+        Note over User,DB: 2. Authenticated Video Upload (US-1.1)
+        User->>UI: Drag & drop or select video clip (.mp4 / .mov / .webm)
+        UI->>UI: validateVideoFile() (format, MIME, <= 50 MB)
 
-        alt Server validation fails
-            API-->>UI: 400 / 413 JSON { detail, code }
-            UI-->>User: Display error banner & reset progress
-        else Valid upload
-            API->>Prober: probe_duration_seconds(content, ext)
-            Prober-->>API: duration_seconds (or null)
+        alt Client validation fails
+            UI-->>User: Show AlertBanner with validation error
+        else Valid video file
+            UI->>API: POST /videos (multipart XHR + Authorization: Bearer JWT)
+            loop While uploading bytes
+                UI-->>User: Update ProgressBar (0% -> 100%)
+            end
 
-            API->>Storage: POST /storage/v1/object/{bucket}/{video_id}{ext}
-            alt Storage upload fails
-                Storage-->>API: HTTP 4xx / 5xx or timeout
-                API-->>UI: 502 JSON { detail, code: "storage_error" }
-                UI-->>User: Display storage error banner
-            else Storage upload succeeds
-                Storage-->>API: Public video_url
-                API->>DB: INSERT INTO videos (id, filename, video_url, duration_seconds, status, created_at)
-                DB-->>API: Saved VideoRecord
-                API-->>UI: 201 Created (VideoResponse)
+            API->>Auth: GET /auth/v1/user (verify Bearer JWT)
+            alt Missing or expired JWT
+                Auth-->>API: 401 Unauthorized
+                API-->>UI: 401 JSON { detail, code: "unauthorized" }
+                Note over UI,API: httpClient tries POST /auth/refresh once, else signs out to LoginView
+            else Valid JWT
+                Auth-->>API: AuthenticatedUser (id, email)
+                API->>API: Read bounded stream (<= 50 MB) & validate metadata
 
-                UI->>UI: Add clip to sidebar & pushState(/videos/{id})
-                UI->>API: GET /videos/{id}
-                API->>DB: SELECT * FROM videos WHERE id = {id}
-                DB-->>API: VideoRecord
-                API-->>UI: 200 OK (VideoWorkspaceResponse)
+                alt Server validation fails
+                    API-->>UI: 400 / 413 JSON { detail, code }
+                    UI-->>User: Display error banner & reset progress
+                else Valid upload
+                    API->>Prober: probe_duration_seconds(content, ext)
+                    Prober-->>API: duration_seconds (or null)
 
-                UI->>Storage: Stream video_url in HTML5 video player
-                Storage-->>UI: Video media stream
-                UI-->>User: Open clip in Analysis Workspace
+                    API->>Storage: POST /storage/v1/object/{bucket}/{video_id}{ext} (apikey)
+                    alt Storage upload fails
+                        Storage-->>API: HTTP 4xx / 5xx or timeout
+                        API-->>UI: 502 JSON { detail, code: "storage_error" }
+                        UI-->>User: Display storage error banner
+                    else Storage upload succeeds
+                        Storage-->>API: Stored object key ({video_id}{ext})
+                        API->>DB: INSERT INTO videos (id, filename, video_url=object_key, duration_seconds, status, created_at)
+                        DB-->>API: Saved VideoRecord
+                        API->>Storage: POST /storage/v1/object/sign/{bucket}/{video_id}{ext} (expiresIn=3600)
+                        Storage-->>API: Short-lived Signed URL
+                        API-->>UI: 201 Created (VideoResponse with signed video_url)
+                    end
+                end
             end
         end
+    end
+
+    rect rgb(18, 40, 48)
+        Note over User,DB: 3. Open & Reload Protected Workspace
+        UI->>UI: Add clip to sidebar & pushState(/videos/{id})
+        UI->>API: GET /videos/{id} (Authorization: Bearer JWT)
+        API->>Auth: GET /auth/v1/user (verify Bearer JWT)
+        Auth-->>API: AuthenticatedUser
+        API->>DB: SELECT * FROM videos WHERE id = {id}
+        DB-->>API: VideoRecord (stored object_key)
+        API->>Storage: POST /storage/v1/object/sign/{bucket}/{object_key} (expiresIn=3600)
+        Storage-->>API: Fresh 1-hour Signed URL
+        API-->>UI: 200 OK (VideoWorkspaceResponse with signed video_url)
+
+        UI->>Storage: Stream Signed URL in HTML5 video player
+        Storage-->>UI: Private video media stream
+        UI-->>User: Open playable clip in Analysis Workspace
     end

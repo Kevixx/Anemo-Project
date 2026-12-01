@@ -5,9 +5,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from app.domain.entities import VideoRecord, VideoUploadPayload
+from app.domain.entities import VideoRecord, VideoUploadPayload, VideoWorkspaceData
 from app.domain.enums import VideoStatus
-from app.domain.interfaces import VideoDurationProber, VideoRepository, VideoStorage
+from app.domain.interfaces import (
+    AnnotationRepository,
+    ChatMessageRepository,
+    FrameAnalysisRepository,
+    VideoDurationProber,
+    VideoRepository,
+    VideoStorage,
+)
 from app.exceptions import InvalidVideoFormatError, NotFoundError, PayloadTooLargeError
 
 ALLOWED_VIDEO_EXTENSIONS: dict[str, str] = {
@@ -32,11 +39,17 @@ class VideoService:
         storage: VideoStorage,
         duration_prober: VideoDurationProber,
         max_upload_size_bytes: int,
+        frame_analysis_repository: FrameAnalysisRepository | None = None,
+        annotation_repository: AnnotationRepository | None = None,
+        chat_message_repository: ChatMessageRepository | None = None,
     ) -> None:
         self._repository = repository
         self._storage = storage
         self._duration_prober = duration_prober
         self._max_upload_size_bytes = max_upload_size_bytes
+        self._frame_analysis_repository = frame_analysis_repository
+        self._annotation_repository = annotation_repository
+        self._chat_message_repository = chat_message_repository
 
     async def upload_video(self, payload: VideoUploadPayload) -> VideoRecord:
         sanitized_name = self._sanitize_filename(payload.filename)
@@ -81,8 +94,42 @@ class VideoService:
         playback_url = await self._storage.resolve_playback_url(record.video_url)
         return replace(record, video_url=playback_url)
 
+    async def get_workspace(self, video_id: UUID) -> VideoWorkspaceData:
+        video = await self.get_video(video_id)
+        frame_analyses = (
+            self._frame_analysis_repository.list_by_video_id(video_id)
+            if self._frame_analysis_repository is not None
+            else []
+        )
+        annotations = (
+            self._annotation_repository.list_by_video_id(video_id)
+            if self._annotation_repository is not None
+            else []
+        )
+        chat_messages = (
+            self._chat_message_repository.list_by_video_id(video_id)
+            if self._chat_message_repository is not None
+            else []
+        )
+        return VideoWorkspaceData(
+            video=video,
+            frame_analyses=frame_analyses,
+            annotations=annotations,
+            chat_messages=chat_messages,
+        )
+
     def list_videos(self) -> list[VideoRecord]:
         return self._repository.list_all()
+
+    async def delete_video(self, video_id: UUID) -> None:
+        record = self._repository.get_by_id(video_id)
+        if record is None:
+            raise NotFoundError(
+                f"Video '{video_id}' was not found.",
+                code="video_not_found",
+            )
+        self._repository.delete(video_id)
+        await self._storage.delete_video(record.video_url)
 
     @staticmethod
     def _sanitize_filename(raw_name: str) -> str:

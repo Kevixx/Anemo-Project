@@ -5,11 +5,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
-from app.api.deps import get_current_user, get_video_service
+from app.api.deps import get_annotation_service, get_current_user, get_video_service
 from app.config import Settings, get_settings
 from app.domain.entities import VideoUploadPayload
 from app.exceptions import PayloadTooLargeError
-from app.schemas.video import VideoResponse, VideoWorkspaceResponse
+from app.schemas.video import (
+    AnnotationBatchCreateRequest,
+    AnnotationCreateRequest,
+    AnnotationResponse,
+    VideoResponse,
+    VideoWorkspaceResponse,
+)
+from app.services.annotation_service import AnnotationService
 from app.services.video_service import VideoService
 
 router = APIRouter(
@@ -65,5 +72,54 @@ async def get_video_workspace(
     video_id: UUID,
     service: Annotated[VideoService, Depends(get_video_service)],
 ) -> VideoWorkspaceResponse:
-    record = await service.get_video(video_id)
-    return VideoWorkspaceResponse(video=VideoResponse.from_record(record))
+    workspace = await service.get_workspace(video_id)
+    return VideoWorkspaceResponse.from_workspace(workspace)
+
+
+@router.delete("/{video_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_video(
+    video_id: UUID,
+    service: Annotated[VideoService, Depends(get_video_service)],
+) -> None:
+    await service.delete_video(video_id)
+
+
+@router.post(
+    "/{video_id}/annotations",
+    response_model=AnnotationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_video_annotation(
+    video_id: UUID,
+    body: AnnotationCreateRequest,
+    service: Annotated[AnnotationService, Depends(get_annotation_service)],
+) -> AnnotationResponse:
+    record = service.create_biologist_annotation(
+        video_id=video_id,
+        timestamp_seconds=body.timestamp_seconds,
+        end_timestamp_seconds=body.end_timestamp_seconds,
+        species_label=body.species_label,
+        count=body.count,
+        notes=body.notes,
+    )
+    return AnnotationResponse.from_record(record)
+
+
+@router.post(
+    "/{video_id}/annotations/batch",
+    response_model=list[AnnotationResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_video_annotations_batch(
+    video_id: UUID,
+    body: AnnotationBatchCreateRequest,
+    service: Annotated[AnnotationService, Depends(get_annotation_service)],
+) -> list[AnnotationResponse]:
+    records = service.create_biologist_annotations_batch(
+        video_id=video_id,
+        timestamp_seconds=body.timestamp_seconds,
+        end_timestamp_seconds=body.end_timestamp_seconds,
+        notes=body.notes,
+        sightings=[(item.species_label, item.count) for item in body.sightings],
+    )
+    return [AnnotationResponse.from_record(record) for record in records]

@@ -5,3 +5,5 @@ A short README (half a page is enough):
     - which parts AI tools wrote, and what you checked or changed yourself
     - what you would do next with another week 
 -->
+
+.venv/bin/uvicorn app.main:app --reload

@@ -104,3 +104,200 @@ def test_get_unknown_video_returns_404_error_envelope(tmp_path: Path) -> None:
         response = client.get(f"/videos/{uuid4()}", headers=AUTH_HEADERS)
         assert response.status_code == 404
         assert response.json()["code"] == "video_not_found"
+
+
+def test_create_annotations_and_restore_sorted_timeline_events(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-01.mp4", b"fake-mp4", "video/mp4")},
+        )
+        video_id = upload_res.json()["id"]
+
+        late_res = client.post(
+            f"/videos/{video_id}/annotations",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 6.5,
+                "species_label": "Common Octopus",
+                "count": 1,
+                "notes": "Emerges from crevice",
+            },
+        )
+        assert late_res.status_code == 201
+        assert late_res.json()["status"] == "verified"
+        assert late_res.json()["source"] == "biologist"
+
+        early_res = client.post(
+            f"/videos/{video_id}/annotations",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 2.0,
+                "species_label": "Sea Bream",
+                "count": 4,
+                "notes": "School crossing left to right",
+            },
+        )
+        assert early_res.status_code == 201
+
+        workspace_res = client.get(f"/videos/{video_id}", headers=AUTH_HEADERS)
+        assert workspace_res.status_code == 200
+        annotations = workspace_res.json()["annotations"]
+        assert len(annotations) == 2
+        assert [item["timestamp_seconds"] for item in annotations] == [2.0, 6.5]
+        assert annotations[0]["species_label"] == "Sea Bream"
+        assert annotations[1]["species_label"] == "Common Octopus"
+
+
+def test_create_annotation_for_missing_video_returns_404(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        res = client.post(
+            f"/videos/{uuid4()}/annotations",
+            headers=AUTH_HEADERS,
+            json={"timestamp_seconds": 1.0, "species_label": "Crab", "count": 1},
+        )
+        assert res.status_code == 404
+        assert res.json()["code"] == "video_not_found"
+
+
+def test_create_multi_species_annotations_batch_at_same_timestamp(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-01.mp4", b"fake-mp4", "video/mp4")},
+        )
+        video_id = upload_res.json()["id"]
+
+        batch_res = client.post(
+            f"/videos/{video_id}/annotations/batch",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 3.25,
+                "notes": "Around the center rock",
+                "sightings": [
+                    {"species_label": "Octopus", "count": 1},
+                    {"species_label": "Fish", "count": 3},
+                ],
+            },
+        )
+        assert batch_res.status_code == 201
+        created = batch_res.json()
+        assert len(created) == 2
+        assert {item["species_label"]: item["count"] for item in created} == {
+            "Octopus": 1,
+            "Fish": 3,
+        }
+        assert all(item["timestamp_seconds"] == 3.25 for item in created)
+
+        workspace_res = client.get(f"/videos/{video_id}", headers=AUTH_HEADERS)
+        assert len(workspace_res.json()["annotations"]) == 2
+
+
+def test_delete_annotation_and_delete_video_cascade(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-01.mp4", b"fake-mp4", "video/mp4")},
+        )
+        uploaded = upload_res.json()
+        video_id = uploaded["id"]
+
+        batch_res = client.post(
+            f"/videos/{video_id}/annotations/batch",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 3.0,
+                "notes": "Test",
+                "sightings": [
+                    {"species_label": "Octopus", "count": 1},
+                    {"species_label": "Fish", "count": 3},
+                ],
+            },
+        )
+        annotations = batch_res.json()
+        first_ann_id = annotations[0]["id"]
+
+        del_ann = client.delete(f"/annotations/{first_ann_id}", headers=AUTH_HEADERS)
+        assert del_ann.status_code == 204
+        missing_ann = client.delete(f"/annotations/{first_ann_id}", headers=AUTH_HEADERS)
+        assert missing_ann.status_code == 404
+
+        ws_after_ann = client.get(f"/videos/{video_id}", headers=AUTH_HEADERS).json()
+        assert len(ws_after_ann["annotations"]) == 1
+
+        del_vid = client.delete(f"/videos/{video_id}", headers=AUTH_HEADERS)
+        assert del_vid.status_code == 204
+        assert client.get(f"/videos/{video_id}", headers=AUTH_HEADERS).status_code == 404
+        assert client.get("/videos", headers=AUTH_HEADERS).json() == []
+        assert client.delete(f"/videos/{video_id}", headers=AUTH_HEADERS).status_code == 404
+
+
+def test_create_segment_annotations_and_reject_invalid_range(tmp_path: Path) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-01.mp4", b"fake-mp4", "video/mp4")},
+        )
+        video_id = upload_res.json()["id"]
+
+        seg_res = client.post(
+            f"/videos/{video_id}/annotations/batch",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 0.5,
+                "end_timestamp_seconds": 6.2,
+                "notes": "Octopus visible across rocks",
+                "sightings": [
+                    {"species_label": "Octopus", "count": 1},
+                    {"species_label": "Fish", "count": 3},
+                ],
+            },
+        )
+        assert seg_res.status_code == 201
+        items = seg_res.json()
+        assert len(items) == 2
+        assert all(item["timestamp_seconds"] == 0.5 for item in items)
+        assert all(item["end_timestamp_seconds"] == 6.2 for item in items)
+
+        bad_res = client.post(
+            f"/videos/{video_id}/annotations/batch",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 5.0,
+                "end_timestamp_seconds": 2.0,
+                "sightings": [{"species_label": "Fish", "count": 1}],
+            },
+        )
+        assert bad_res.status_code == 422
+
+        ann_id = items[0]["id"]
+        patch_res = client.patch(
+            f"/annotations/{ann_id}",
+            headers=AUTH_HEADERS,
+            json={
+                "species_label": "Common Octopus",
+                "count": 2,
+                "timestamp_seconds": 1.0,
+                "end_timestamp_seconds": 7.0,
+                "notes": "Updated observation",
+            },
+        )
+        assert patch_res.status_code == 200
+        patched = patch_res.json()
+        assert patched["species_label"] == "Common Octopus"
+        assert patched["count"] == 2
+        assert patched["timestamp_seconds"] == 1.0
+        assert patched["end_timestamp_seconds"] == 7.0
+        assert patched["notes"] == "Updated observation"
+
+        clear_end_res = client.patch(
+            f"/annotations/{ann_id}",
+            headers=AUTH_HEADERS,
+            json={"clear_end_timestamp": True},
+        )
+        assert clear_end_res.status_code == 200
+        assert clear_end_res.json()["end_timestamp_seconds"] is None

@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.domain.entities import AuthenticatedUser
 from app.domain.interfaces import (
+    AnnotationRepository,
     AuthProvider,
+    ChatMessageRepository,
+    FrameAnalysisRepository,
     VideoDurationProber,
     VideoRepository,
     VideoStorage,
@@ -17,9 +20,15 @@ from app.domain.interfaces import (
 from app.exceptions import AuthenticationError
 from app.infrastructure.auth.supabase_auth import SupabaseAuthProvider
 from app.infrastructure.db.video_repository import SqlAlchemyVideoRepository
+from app.infrastructure.db.workspace_repositories import (
+    SqlAlchemyAnnotationRepository,
+    SqlAlchemyChatMessageRepository,
+    SqlAlchemyFrameAnalysisRepository,
+)
 from app.infrastructure.storage.local_storage import LocalVideoStorage
 from app.infrastructure.storage.supabase_storage import SupabaseVideoStorage
 from app.infrastructure.video.duration_prober import FfprobeDurationProber
+from app.services.annotation_service import AnnotationService
 from app.services.video_service import VideoService
 
 
@@ -59,6 +68,24 @@ def get_video_repository(
     return SqlAlchemyVideoRepository(session)
 
 
+def get_frame_analysis_repository(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> FrameAnalysisRepository:
+    return SqlAlchemyFrameAnalysisRepository(session)
+
+
+def get_annotation_repository(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> AnnotationRepository:
+    return SqlAlchemyAnnotationRepository(session)
+
+
+def get_chat_message_repository(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ChatMessageRepository:
+    return SqlAlchemyChatMessageRepository(session)
+
+
 def get_video_storage(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> VideoStorage:
@@ -82,13 +109,31 @@ def get_duration_prober() -> VideoDurationProber:
 
 def get_video_service(
     repository: Annotated[VideoRepository, Depends(get_video_repository)],
+    frame_analysis_repository: Annotated[
+        FrameAnalysisRepository, Depends(get_frame_analysis_repository)
+    ],
+    annotation_repository: Annotated[AnnotationRepository, Depends(get_annotation_repository)],
+    chat_message_repository: Annotated[ChatMessageRepository, Depends(get_chat_message_repository)],
     storage: Annotated[VideoStorage, Depends(get_video_storage)],
     duration_prober: Annotated[VideoDurationProber, Depends(get_duration_prober)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> VideoService:
     return VideoService(
         repository=repository,
+        frame_analysis_repository=frame_analysis_repository,
+        annotation_repository=annotation_repository,
+        chat_message_repository=chat_message_repository,
         storage=storage,
         duration_prober=duration_prober,
         max_upload_size_bytes=settings.max_upload_size_bytes,
+    )
+
+
+def get_annotation_service(
+    video_repository: Annotated[VideoRepository, Depends(get_video_repository)],
+    annotation_repository: Annotated[AnnotationRepository, Depends(get_annotation_repository)],
+) -> AnnotationService:
+    return AnnotationService(
+        video_repository=video_repository,
+        annotation_repository=annotation_repository,
     )

@@ -1,5 +1,5 @@
 import type { Video, VideoWorkspace } from '../types/domain';
-import { requestJson, uploadFileWithProgress } from './httpClient';
+import { requestJson, requestVoid, uploadFileWithProgress } from './httpClient';
 
 export function uploadVideo(
   file: File,
@@ -14,4 +14,10 @@ export function listVideos(): Promise<Video[]> {
 
 export function getVideoWorkspace(videoId: string): Promise<VideoWorkspace> {
   return requestJson<VideoWorkspace>(`/videos/${encodeURIComponent(videoId)}`);
+}
+
+export function deleteVideo(videoId: string): Promise<void> {
+  return requestVoid(`/videos/${encodeURIComponent(videoId)}`, {
+    method: 'DELETE',
+  });
 }

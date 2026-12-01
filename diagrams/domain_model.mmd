@@ -1,8 +1,14 @@
 erDiagram
+    AUTH_USER {
+        uuid id PK "Managed by Supabase Auth (auth.users, invite-only)"
+        string email UK
+        timestamp created_at
+    }
+
     VIDEO {
         uuid id PK
         string filename
-        string video_url
+        string video_url "Private storage object key (resolved to 1h Signed URL on read)"
         float duration_seconds
         string status "uploaded | processing | ready | failed"
         timestamp created_at
@@ -12,7 +18,7 @@ erDiagram
         uuid id PK
         uuid video_id FK
         float timestamp_seconds
-        string thumbnail_url
+        string thumbnail_url "Private storage key or signed thumbnail URL"
         boolean has_marine_life
         string summary
         jsonb raw_model_output
@@ -41,6 +47,7 @@ erDiagram
         timestamp created_at
     }
 
+    AUTH_USER ||--o{ VIDEO : "authenticates to access / upload"
     VIDEO ||--o{ FRAME_ANALYSIS : "sampled into"
     VIDEO ||--o{ ANNOTATION : "has"
     VIDEO ||--o{ CHAT_MESSAGE : "discussed in"

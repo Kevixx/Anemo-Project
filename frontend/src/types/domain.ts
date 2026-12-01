@@ -27,6 +27,7 @@ export interface Annotation {
   video_id: string;
   frame_analysis_id: string | null;
   timestamp_seconds: number;
+  end_timestamp_seconds: number | null;
   species_label: string;
   count: number;
   notes: string;

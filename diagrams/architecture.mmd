@@ -1,40 +1,52 @@
 flowchart LR
-    User["Marine Biologist / Reviewer"]
+    User["Marine Biologist / Reviewer (Invited Account)"]
 
-    subgraph Vercel["Vercel (Frontend - React + Vite)"]
+    subgraph Vercel["Vercel (Frontend - React + Vite + TypeScript)"]
+        AuthUI["Invite-Only Login & JWT Session (tokenStore)"]
         UI["Video Upload & Library UI"]
         Player["HTML5 Video Player & Timeline"]
         Interactive["Interactive ML Panel (Ask Video / Inspect Frame / Verify Labels)"]
     end
 
     subgraph Railway["Railway (Backend - Python FastAPI)"]
-        API["REST API Router (/videos, /analyze, /chat, /annotations)"]
-        Extractor["Frame Sampler / Extractor"]
-        MLClient["Featherless.ai Client"]
-        Repo["SQLAlchemy / psycopg Data Layer"]
+        AuthGuard["Auth Router & JWT Guard (/auth/*, get_current_user)"]
+        API["Protected REST Routers (/videos, /analyze, /chat, /annotations)"]
+        Extractor["FFprobe / Frame Sampler"]
+        MLClient["Featherless.ai Client (Vision + Chat)"]
+        Repo["SQLAlchemy / psycopg Repositories"]
     end
 
     subgraph Featherless["Featherless.ai (Hosted ML Inference)"]
-        VLM["Vision-Language / LLM Model"]
+        VisionModel["Vision Model (google/gemma-4-26B-A4B-it)"]
+        ChatModel["Chat Model (meta-llama/Llama-3.3-70B-Instruct)"]
     end
 
-    subgraph Supabase["Supabase (Storage & Database)"]
-        Storage[("Object Storage Bucket (Video Clips)")]
+    subgraph Supabase["Supabase (Auth, Private Storage & Database)"]
+        SupaAuth["Supabase Auth (Invite-Only Users & JWT)"]
+        Storage[("Private Object Storage Bucket (Signed URLs)")]
         DB[("PostgreSQL (Videos, Frame Analyses, Annotations, Chat)")]
     end
 
-    User -->|"Upload clip, scrub timeline, ask/verify"| Vercel
+    User -->|"Sign in, upload clip, scrub timeline, ask/verify"| Vercel
 
-    UI -->|"1. Upload video"| API
-    API -->|"2. Store clip"| Storage
-    Storage -->|"Public/Signed video_url"| Player
+    AuthUI -->|"POST /auth/login & /auth/refresh"| AuthGuard
+    AuthGuard -->|"Verify credentials & Bearer JWT"| SupaAuth
 
-    API -->|"3. Sample keyframes"| Extractor
-    Extractor -->|"4. Send frames & prompts"| MLClient
-    Interactive -->|"Ask video / Analyse current frame"| API
-    MLClient -->|"HTTPS JSON (API Key in env)"| VLM
-    VLM -->|"Species, counts, timestamps, answers"| MLClient
+    UI -->|"1. POST /videos (Bearer JWT)"| AuthGuard
+    Interactive -->|"Ask video / Inspect frame / Verify (Bearer JWT)"| AuthGuard
+    AuthGuard -->|"Authenticated requests only"| API
 
-    API -->|"5. Save & query state"| Repo
+    API -->|"2. Upload clip & mint 1h Signed URL"| Storage
+    Storage -->|"Short-lived Signed video_url"| Player
+
+    API -->|"3. Probe duration & sample keyframes"| Extractor
+    Extractor -->|"4. Send frames & structured prompts"| MLClient
+    API -->|"Ask video / inspect frame"| MLClient
+    MLClient -->|"HTTPS JSON (Vision key in env)"| VisionModel
+    MLClient -->|"HTTPS JSON (Chat key in env)"| ChatModel
+    VisionModel -->|"Species, counts, empty-water filter"| MLClient
+    ChatModel -->|"Timestamped Q&A answers"| MLClient
+
+    API -->|"5. Persist & query state"| Repo
     Repo -->|"SQL via Session Pooler"| DB
-    API -->|"6. GET /videos/{id} (restores state on reload)"| Vercel
+    API -->|"6. GET /videos/{id} (fresh Signed URL + saved state)"| Vercel

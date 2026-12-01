@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC
 from uuid import UUID
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.domain.entities import VideoRecord
 from app.domain.enums import VideoStatus
 from app.exceptions import StorageError
-from app.infrastructure.db.models import VideoORM
+from app.infrastructure.db.models import AnnotationORM, ChatMessageORM, FrameAnalysisORM, VideoORM
 
 
 class SqlAlchemyVideoRepository:
@@ -49,6 +50,27 @@ class SqlAlchemyVideoRepository:
         except SQLAlchemyError as exc:
             raise StorageError("Failed to list videos from the database.") from exc
         return [self._to_domain(row) for row in rows]
+
+    def delete(self, video_id: UUID) -> bool:
+        try:
+            row = self._session.get(VideoORM, video_id)
+            if row is None:
+                return False
+            self._session.execute(
+                sql_delete(AnnotationORM).where(AnnotationORM.video_id == video_id)
+            )
+            self._session.execute(
+                sql_delete(FrameAnalysisORM).where(FrameAnalysisORM.video_id == video_id)
+            )
+            self._session.execute(
+                sql_delete(ChatMessageORM).where(ChatMessageORM.video_id == video_id)
+            )
+            self._session.delete(row)
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise StorageError("Failed to delete video from the database.") from exc
+        return True
 
     @staticmethod
     def _to_domain(row: VideoORM) -> VideoRecord:
