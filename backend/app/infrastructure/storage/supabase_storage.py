@@ -35,11 +35,12 @@ class SupabaseVideoStorage:
         encoded_key = quote(object_key.lstrip("/"), safe="/")
         upload_url = f"{self._base_url}/storage/v1/object/{self._bucket}/{encoded_key}"
         headers = {
-            "Authorization": f"Bearer {self._service_key}",
             "apikey": self._service_key,
             "Content-Type": content_type,
             "x-upsert": "true",
         }
+        if not self._service_key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {self._service_key}"
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
