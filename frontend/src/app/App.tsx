@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { AlertBanner } from '../components/AlertBanner';
+import { LoginView } from '../features/auth/LoginView';
 import { VideoListSidebar } from '../features/library/VideoListSidebar';
 import { VideoUploadZone } from '../features/library/VideoUploadZone';
 import { VideoWorkspaceView } from '../features/player/VideoWorkspaceView';
+import { useAuth } from '../hooks/useAuth';
 import { useVideoRoute } from '../hooks/useVideoRoute';
 import { useVideoWorkspace } from '../hooks/useVideoWorkspace';
 import { listVideos } from '../services/videoApi';
+import type { AuthUser } from '../types/auth';
 import type { Video } from '../types/domain';
 
-export function App() {
+interface AuthenticatedShellProps {
+  user: AuthUser;
+  onLogout: () => void;
+}
+
+function AuthenticatedShell({ user, onLogout }: AuthenticatedShellProps) {
   const { activeVideoId, openVideo, openUploadView } = useVideoRoute();
   const { state, workspace, error: workspaceError, reload } = useVideoWorkspace(activeVideoId);
 
@@ -48,8 +56,10 @@ export function App() {
         videos={videos}
         activeVideoId={activeVideoId}
         isLoading={isLoadingList}
+        userEmail={user.email}
         onSelectVideo={openVideo}
         onNewUpload={openUploadView}
+        onLogout={onLogout}
       />
 
       <main className="main-content">
@@ -85,4 +95,25 @@ export function App() {
       </main>
     </div>
   );
+}
+
+export function App() {
+  const { status, user, login, logout } = useAuth();
+
+  if (status === 'checking') {
+    return (
+      <div className="auth-page">
+        <div className="state-card">
+          <p className="state-card__title">Verifying session…</p>
+          <p className="state-card__subtitle">Checking your AnemoHub credentials.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'unauthenticated' || !user) {
+    return <LoginView onLogin={login} />;
+  }
+
+  return <AuthenticatedShell user={user} onLogout={logout} />;
 }

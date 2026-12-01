@@ -15,6 +15,16 @@ class DomainError(Exception):
             self.code = code
 
 
+class AuthenticationError(DomainError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "unauthorized"
+
+
+class AuthorizationError(DomainError):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "forbidden"
+
+
 class InvalidVideoFormatError(DomainError):
     status_code = status.HTTP_400_BAD_REQUEST
     code = "invalid_video_format"
@@ -43,7 +53,13 @@ class MLInferenceError(DomainError):
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def handle_domain_error(_request: Request, exc: DomainError) -> JSONResponse:
+        headers = (
+            {"WWW-Authenticate": "Bearer"}
+            if exc.status_code == status.HTTP_401_UNAUTHORIZED
+            else None
+        )
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": exc.detail, "code": exc.code},
+            headers=headers,
         )

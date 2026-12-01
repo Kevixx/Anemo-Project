@@ -5,14 +5,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
 
-from app.api.deps import get_video_service
+from app.api.deps import get_current_user, get_video_service
 from app.config import Settings, get_settings
 from app.domain.entities import VideoUploadPayload
 from app.exceptions import PayloadTooLargeError
 from app.schemas.video import VideoResponse, VideoWorkspaceResponse
 from app.services.video_service import VideoService
 
-router = APIRouter(prefix="/videos", tags=["videos"])
+router = APIRouter(
+    prefix="/videos",
+    tags=["videos"],
+    dependencies=[Depends(get_current_user)],
+)
 
 CHUNK_SIZE_BYTES = 1024 * 1024
 
@@ -57,9 +61,9 @@ def list_videos(
 
 
 @router.get("/{video_id}", response_model=VideoWorkspaceResponse)
-def get_video_workspace(
+async def get_video_workspace(
     video_id: UUID,
     service: Annotated[VideoService, Depends(get_video_service)],
 ) -> VideoWorkspaceResponse:
-    record = service.get_video(video_id)
+    record = await service.get_video(video_id)
     return VideoWorkspaceResponse(video=VideoResponse.from_record(record))

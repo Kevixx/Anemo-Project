@@ -34,6 +34,9 @@ class LocalVideoStorage:
         encoded_name = quote(safe_name)
         return f"{self._public_api_base_url}/media/{encoded_name}"
 
+    async def resolve_playback_url(self, stored_ref: str) -> str:
+        return stored_ref
+
     def _write_bytes(self, target_path: Path, content: bytes) -> None:
         self._upload_dir.mkdir(parents=True, exist_ok=True)
         target_path.write_bytes(content)

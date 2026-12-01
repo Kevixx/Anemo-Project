@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -52,7 +53,7 @@ class VideoService:
             payload.content,
             extension,
         )
-        video_url = await self._storage.upload_video(
+        stored_ref = await self._storage.upload_video(
             object_key=object_key,
             content=payload.content,
             content_type=resolved_mime,
@@ -61,21 +62,24 @@ class VideoService:
         record = VideoRecord(
             id=video_id,
             filename=sanitized_name,
-            video_url=video_url,
+            video_url=stored_ref,
             duration_seconds=duration_seconds,
             status=VideoStatus.UPLOADED,
             created_at=datetime.now(UTC),
         )
-        return self._repository.create(record)
+        saved = self._repository.create(record)
+        playback_url = await self._storage.resolve_playback_url(saved.video_url)
+        return replace(saved, video_url=playback_url)
 
-    def get_video(self, video_id: UUID) -> VideoRecord:
+    async def get_video(self, video_id: UUID) -> VideoRecord:
         record = self._repository.get_by_id(video_id)
         if record is None:
             raise NotFoundError(
                 f"Video '{video_id}' was not found.",
                 code="video_not_found",
             )
-        return record
+        playback_url = await self._storage.resolve_playback_url(record.video_url)
+        return replace(record, video_url=playback_url)
 
     def list_videos(self) -> list[VideoRecord]:
         return self._repository.list_all()

@@ -24,7 +24,9 @@ class Settings(BaseSettings):
 
     supabase_url: str = ""
     supabase_service_key: str = ""
+    supabase_publishable_key: str = ""
     supabase_bucket: str = "videos"
+    signed_url_expires_in_seconds: int = 3600
 
     public_api_base_url: str = "http://localhost:8000"
     local_upload_dir: Path = Field(default=BACKEND_DIR / "uploads")
@@ -32,6 +34,7 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:5173"
     max_upload_size_mb: int = 50
     storage_timeout_seconds: float = 60.0
+    auth_timeout_seconds: float = 15.0
 
     @property
     def max_upload_size_bytes(self) -> int:
@@ -39,7 +42,11 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.allowed_origins.split(",")
+            if origin.strip()
+        ]
 
     @property
     def effective_storage_backend(self) -> Literal["supabase", "local"]:
@@ -48,6 +55,10 @@ class Settings(BaseSettings):
         if self.supabase_url and self.supabase_service_key:
             return "supabase"
         return "local"
+
+    @property
+    def supabase_auth_api_key(self) -> str:
+        return self.supabase_publishable_key or self.supabase_service_key
 
 
 @lru_cache(maxsize=1)

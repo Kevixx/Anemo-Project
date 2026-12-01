@@ -3,11 +3,19 @@ from __future__ import annotations
 from collections.abc import Generator
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.domain.interfaces import VideoDurationProber, VideoRepository, VideoStorage
+from app.domain.entities import AuthenticatedUser
+from app.domain.interfaces import (
+    AuthProvider,
+    VideoDurationProber,
+    VideoRepository,
+    VideoStorage,
+)
+from app.exceptions import AuthenticationError
+from app.infrastructure.auth.supabase_auth import SupabaseAuthProvider
 from app.infrastructure.db.video_repository import SqlAlchemyVideoRepository
 from app.infrastructure.storage.local_storage import LocalVideoStorage
 from app.infrastructure.storage.supabase_storage import SupabaseVideoStorage
@@ -19,6 +27,30 @@ def get_db_session(request: Request) -> Generator[Session, None, None]:
     session_factory = request.app.state.session_factory
     with session_factory() as session:
         yield session
+
+
+def get_auth_provider(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthProvider:
+    return SupabaseAuthProvider(
+        supabase_url=settings.supabase_url,
+        api_key=settings.supabase_auth_api_key,
+        timeout_seconds=settings.auth_timeout_seconds,
+    )
+
+
+async def get_current_user(
+    auth_provider: Annotated[AuthProvider, Depends(get_auth_provider)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> AuthenticatedUser:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise AuthenticationError("Authentication required. Please sign in.")
+
+    token = authorization[7:].strip()
+    if not token:
+        raise AuthenticationError("Authentication token is missing.")
+
+    return await auth_provider.verify_access_token(token)
 
 
 def get_video_repository(
@@ -35,6 +67,7 @@ def get_video_storage(
             supabase_url=settings.supabase_url,
             service_key=settings.supabase_service_key,
             bucket=settings.supabase_bucket,
+            signed_url_expires_in=settings.signed_url_expires_in_seconds,
             timeout_seconds=settings.storage_timeout_seconds,
         )
     return LocalVideoStorage(

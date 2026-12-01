@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 
@@ -8,12 +8,15 @@ from app.exceptions import StorageError
 
 
 class SupabaseVideoStorage:
+    """Private Supabase Object Storage adapter with short-lived Signed URLs."""
+
     def __init__(
         self,
         *,
         supabase_url: str,
         service_key: str,
         bucket: str,
+        signed_url_expires_in: int = 3600,
         timeout_seconds: float = 60.0,
     ) -> None:
         if not supabase_url or not service_key:
@@ -23,6 +26,7 @@ class SupabaseVideoStorage:
         self._base_url = supabase_url.rstrip("/")
         self._service_key = service_key
         self._bucket = bucket
+        self._signed_url_expires_in = signed_url_expires_in
         self._timeout_seconds = timeout_seconds
 
     async def upload_video(
@@ -32,15 +36,14 @@ class SupabaseVideoStorage:
         content: bytes,
         content_type: str,
     ) -> str:
-        encoded_key = quote(object_key.lstrip("/"), safe="/")
+        clean_key = object_key.lstrip("/")
+        encoded_key = quote(clean_key, safe="/")
         upload_url = f"{self._base_url}/storage/v1/object/{self._bucket}/{encoded_key}"
         headers = {
-            "apikey": self._service_key,
+            **self._auth_headers(),
             "Content-Type": content_type,
             "x-upsert": "true",
         }
-        if not self._service_key.startswith("sb_"):
-            headers["Authorization"] = f"Bearer {self._service_key}"
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
@@ -54,4 +57,59 @@ class SupabaseVideoStorage:
                 f"{response.text[:200]}"
             )
 
-        return f"{self._base_url}/storage/v1/object/public/{self._bucket}/{encoded_key}"
+        return clean_key
+
+    async def resolve_playback_url(self, stored_ref: str) -> str:
+        object_key = self._extract_object_key(stored_ref)
+        if object_key is None:
+            return stored_ref
+
+        encoded_key = quote(object_key.lstrip("/"), safe="/")
+        sign_url = f"{self._base_url}/storage/v1/object/sign/{self._bucket}/{encoded_key}"
+        headers = {
+            **self._auth_headers(),
+            "Content-Type": "application/json",
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+                response = await client.post(
+                    sign_url,
+                    json={"expiresIn": self._signed_url_expires_in},
+                    headers=headers,
+                )
+        except httpx.HTTPError as exc:
+            raise StorageError(f"Unable to create signed video URL: {exc}") from exc
+
+        if response.status_code >= 400:
+            raise StorageError(
+                f"Supabase signed URL generation failed (HTTP {response.status_code}): "
+                f"{response.text[:200]}"
+            )
+
+        payload = response.json()
+        signed_path = payload.get("signedURL") or payload.get("signedUrl")
+        if not signed_path:
+            raise StorageError("Supabase Storage did not return a signedURL.")
+
+        if signed_path.startswith("http://") or signed_path.startswith("https://"):
+            return signed_path
+        if signed_path.startswith("/storage/v1"):
+            return f"{self._base_url}{signed_path}"
+        return f"{self._base_url}/storage/v1{signed_path}"
+
+    def _auth_headers(self) -> dict[str, str]:
+        headers = {"apikey": self._service_key}
+        if not self._service_key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {self._service_key}"
+        return headers
+
+    def _extract_object_key(self, stored_ref: str) -> str | None:
+        if not stored_ref.startswith(("http://", "https://")):
+            return stored_ref.lstrip("/")
+
+        public_prefix = f"{self._base_url}/storage/v1/object/public/{self._bucket}/"
+        if stored_ref.startswith(public_prefix):
+            return unquote(stored_ref.removeprefix(public_prefix))
+
+        return None

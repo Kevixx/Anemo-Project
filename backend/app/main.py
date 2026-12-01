@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import health, videos
+from app.api.routes import auth, health, videos
 from app.config import Settings, get_settings
 from app.exceptions import register_exception_handlers
 from app.infrastructure.db import models as _models  # noqa: F401
@@ -43,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(videos.router)
 
     if app_settings.effective_storage_backend == "local":

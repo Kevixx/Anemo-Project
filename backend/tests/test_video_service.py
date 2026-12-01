@@ -34,7 +34,7 @@ def _build_service(
     return service, repo, storage
 
 
-def test_upload_video_persists_record_and_stores_file() -> None:
+def test_upload_video_persists_object_key_and_returns_signed_url() -> None:
     service, repo, storage = _build_service()
     payload = VideoUploadPayload(
         filename="harbour-01.mp4",
@@ -47,9 +47,17 @@ def test_upload_video_persists_record_and_stores_file() -> None:
     assert record.filename == "harbour-01.mp4"
     assert record.status == VideoStatus.UPLOADED
     assert record.duration_seconds == 18.4
-    assert record.video_url.endswith(".mp4")
-    assert repo.get_by_id(record.id) == record
+    assert record.video_url.startswith("https://storage.test/signed/")
+    assert "?token=signed123" in record.video_url
+
+    stored_row = repo.get_by_id(record.id)
+    assert stored_row is not None
+    assert stored_row.video_url.endswith(".mp4")
+    assert "?token=" not in stored_row.video_url
     assert len(storage.stored_objects) == 1
+
+    fetched = asyncio.run(service.get_video(record.id))
+    assert fetched.video_url == record.video_url
 
 
 def test_upload_video_accepts_mov_with_octet_stream_mime() -> None:
@@ -109,6 +117,6 @@ def test_get_video_raises_not_found_for_unknown_id() -> None:
     service, _, _ = _build_service()
 
     with pytest.raises(NotFoundError) as exc_info:
-        service.get_video(uuid4())
+        asyncio.run(service.get_video(uuid4()))
 
     assert exc_info.value.code == "video_not_found"
