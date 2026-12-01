@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -44,6 +45,7 @@ class FrameAnalysisResponse(BaseModel):
     thumbnail_url: str | None = None
     has_marine_life: bool
     summary: str
+    raw_model_output: dict[str, Any] | None = None
     created_at: datetime
 
     @classmethod
@@ -55,6 +57,7 @@ class FrameAnalysisResponse(BaseModel):
             thumbnail_url=record.thumbnail_url,
             has_marine_life=record.has_marine_life,
             summary=record.summary,
+            raw_model_output=record.raw_model_output,
             created_at=record.created_at,
         )
 

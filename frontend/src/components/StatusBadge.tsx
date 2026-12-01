@@ -4,13 +4,15 @@ interface StatusBadgeProps {
   status: VideoStatus;
 }
 
-const STATUS_LABELS: Record<VideoStatus, string> = {
-  uploaded: 'Uploaded',
-  processing: 'Processing',
-  ready: 'Ready',
-  failed: 'Failed',
+const VISIBLE_STATUS_LABELS: Partial<Record<VideoStatus, string>> = {
+  processing: 'Scanning…',
+  ready: 'Scanned',
+  failed: 'Scan Failed',
 };
 
 export function StatusBadge({ status }: StatusBadgeProps) {
-  return <span className={`status-badge status-badge--${status}`}>{STATUS_LABELS[status]}</span>;
+  const label = VISIBLE_STATUS_LABELS[status];
+  if (!label) return null;
+
+  return <span className={`status-badge status-badge--${status}`}>{label}</span>;
 }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import time
 
 import httpx
 
@@ -66,6 +67,7 @@ class FeatherlessVisionAnalyzer:
             "Content-Type": "application/json",
         }
 
+        started_at = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
                 response = await client.post(
@@ -75,6 +77,7 @@ class FeatherlessVisionAnalyzer:
                 )
         except httpx.HTTPError as exc:
             raise MLInferenceError(f"Unable to reach Featherless.ai: {exc}") from exc
+        latency_ms = round((time.perf_counter() - started_at) * 1000)
 
         if response.status_code >= 400:
             raise MLInferenceError(
@@ -98,4 +101,17 @@ class FeatherlessVisionAnalyzer:
         else:
             raw_text = str(message_content)
 
-        return parse_vision_response(raw_text)
+        parsed = parse_vision_response(raw_text)
+        enriched_output = {
+            "model": self._model,
+            "latency_ms": latency_ms,
+            "prompt": prompt,
+            "raw_response": raw_text,
+            "parsed": parsed.raw_output,
+        }
+        return VisionFrameResult(
+            has_marine_life=parsed.has_marine_life,
+            summary=parsed.summary,
+            detections=parsed.detections,
+            raw_output=enriched_output,
+        )

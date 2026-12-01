@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -126,6 +127,10 @@ class AnalysisService:
 
         for frame, result in analyzed_pairs:
             frame_id = uuid4()
+            trace_output = dict(result.raw_output or {})
+            if frame.jpeg_bytes and "frame_preview_data_url" not in trace_output:
+                b64_preview = base64.b64encode(frame.jpeg_bytes).decode("ascii")
+                trace_output["frame_preview_data_url"] = f"data:image/jpeg;base64,{b64_preview}"
             frame_records.append(
                 FrameAnalysisRecord(
                     id=frame_id,
@@ -134,7 +139,7 @@ class AnalysisService:
                     thumbnail_url=None,
                     has_marine_life=result.has_marine_life,
                     summary=result.summary,
-                    raw_model_output=result.raw_output,
+                    raw_model_output=trace_output,
                     created_at=now,
                 )
             )

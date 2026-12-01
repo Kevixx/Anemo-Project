@@ -144,6 +144,7 @@ export function VideoWorkspaceView({
       <ScanControlBar
         videoId={video.id}
         frameAnalyses={frame_analyses}
+        onSeek={player.seekTo}
         onAnalysisComplete={onAnalysisComplete}
       />
 

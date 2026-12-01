@@ -12,6 +12,16 @@ export interface Video {
   created_at: string;
 }
 
+export interface FrameTraceOutput {
+  model?: string;
+  latency_ms?: number;
+  prompt?: string;
+  raw_response?: string;
+  parsed?: Record<string, unknown>;
+  frame_preview_data_url?: string;
+  [key: string]: unknown;
+}
+
 export interface FrameAnalysis {
   id: string;
   video_id: string;
@@ -19,6 +29,7 @@ export interface FrameAnalysis {
   thumbnail_url: string | null;
   has_marine_life: boolean;
   summary: string;
+  raw_model_output?: FrameTraceOutput | null;
   created_at: string;
 }
 
