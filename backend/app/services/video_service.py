@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -120,21 +121,58 @@ class VideoService:
         stem = Path(sanitized_name).stem
         base_time = datetime.now(UTC)
 
-        saved_parts: list[VideoRecord] = []
-        for idx, chunk in enumerate(chunks, start=1):
-            part_id = uuid4()
-            part_ext = ".mp4" if chunk.content[:12].find(b"ftyp") != -1 else extension
-            part_mime = ALLOWED_VIDEO_EXTENSIONS.get(part_ext, resolved_mime)
-            part_filename = f"{stem} (Part {idx}/{total_parts}){part_ext}"
-            stored_ref = await self._storage.upload_video(
-                object_key=f"{part_id}{part_ext}",
-                content=chunk.content,
-                content_type=part_mime,
+        prepared_parts = [
+            (
+                idx,
+                uuid4(),
+                ".mp4" if chunk.content[:12].find(b"ftyp") != -1 else extension,
+                chunk,
             )
+            for idx, chunk in enumerate(chunks, start=1)
+        ]
+
+        semaphore = asyncio.Semaphore(3)
+        uploaded_refs: list[str] = []
+
+        async def _upload_one(
+            idx: int,
+            part_id: UUID,
+            part_ext: str,
+            chunk_bytes: bytes,
+        ) -> tuple[int, str]:
+            part_mime = ALLOWED_VIDEO_EXTENSIONS.get(part_ext, resolved_mime)
+            async with semaphore:
+                ref = await self._storage.upload_video(
+                    object_key=f"{part_id}{part_ext}",
+                    content=chunk_bytes,
+                    content_type=part_mime,
+                )
+            uploaded_refs.append(ref)
+            return idx, ref
+
+        try:
+            upload_results = await asyncio.gather(
+                *(
+                    _upload_one(idx, part_id, part_ext, chunk.content)
+                    for idx, part_id, part_ext, chunk in prepared_parts
+                )
+            )
+        except Exception:
+            for ref in uploaded_refs:
+                try:
+                    await self._storage.delete_video(ref)
+                except Exception:
+                    pass
+            raise
+
+        ref_by_index = dict(upload_results)
+        saved_parts: list[VideoRecord] = []
+        for idx, part_id, part_ext, chunk in prepared_parts:
+            part_filename = f"{stem} (Part {idx}/{total_parts}){part_ext}"
             record = VideoRecord(
                 id=part_id,
                 filename=part_filename,
-                video_url=stored_ref,
+                video_url=ref_by_index[idx],
                 duration_seconds=chunk.duration_seconds,
                 status=VideoStatus.UPLOADED,
                 group_id=group_id,

@@ -20,8 +20,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .coverage
-backend/htmlcov/
-backend/coverage.xml
+htmlcov/
+coverage.xml
 
 # Node / Vite
 node_modules/

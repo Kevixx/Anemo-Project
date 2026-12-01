@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AlertBanner } from '../components/AlertBanner';
 import { OceanFishBackground } from '../components/OceanFishBackground';
@@ -40,6 +40,15 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const uploadPickerRef = useRef<(() => void) | null>(null);
+
+  const handleUploadAction = useCallback(() => {
+    if (!activeVideoId) {
+      uploadPickerRef.current?.();
+      return;
+    }
+    openUploadView();
+  }, [activeVideoId, openUploadView]);
 
   const refreshVideoList = useCallback(async () => {
     try {
@@ -105,7 +114,7 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
             <span className="brand__name">AnemoHub</span>
           </div>
           {!isSidebarOpen ? (
-            <button type="button" className="btn btn--primary btn--sm" onClick={openUploadView}>
+            <button type="button" className="btn btn--primary btn--sm" onClick={handleUploadAction}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <path d="M12 16V4m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" strokeLinecap="round" />
@@ -126,7 +135,7 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
             onToggleTheme={onToggleTheme}
             onSelectVideo={openVideo}
             onDeleteVideo={handleDeleteVideo}
-            onNewUpload={openUploadView}
+            onNewUpload={handleUploadAction}
             onLogout={onLogout}
           />
         ) : null}
@@ -174,7 +183,7 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
         ) : null}
 
         {!activeVideoId ? (
-          <VideoUploadZone onUploaded={handleVideoUploaded} />
+          <VideoUploadZone onUploaded={handleVideoUploaded} pickerTriggerRef={uploadPickerRef} />
         ) : state === 'loading' ? (
           <div className="state-card state-card--loading">
             <span className="spinner spinner--md" aria-hidden="true" />

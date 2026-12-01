@@ -8,21 +8,24 @@ interface FishSpec {
   opacity: number;
   color: string;
   variant: 'round' | 'slim' | 'striped';
+  detectLabel: string;
+  detectCycleSec: number;
+  detectDelaySec: number;
 }
 
 const FISH_SCHOOL: FishSpec[] = [
-  { id: 1, startLeft: '42%', startTop: '-12%', size: 58, durationSec: 26, delaySec: -4, opacity: 0.14, color: '#38bdf8', variant: 'striped' },
-  { id: 2, startLeft: '68%', startTop: '-16%', size: 42, durationSec: 22, delaySec: -11, opacity: 0.11, color: '#22d3ee', variant: 'round' },
-  { id: 3, startLeft: '92%', startTop: '-10%', size: 68, durationSec: 32, delaySec: -19, opacity: 0.1, color: '#34d399', variant: 'slim' },
-  { id: 4, startLeft: '112%', startTop: '4%', size: 48, durationSec: 25, delaySec: -7, opacity: 0.13, color: '#7dd3fc', variant: 'round' },
-  { id: 5, startLeft: '118%', startTop: '24%', size: 62, durationSec: 29, delaySec: -16, opacity: 0.1, color: '#5eead4', variant: 'striped' },
-  { id: 6, startLeft: '114%', startTop: '46%', size: 38, durationSec: 21, delaySec: -2, opacity: 0.12, color: '#38bdf8', variant: 'slim' },
-  { id: 7, startLeft: '24%', startTop: '-14%', size: 46, durationSec: 24, delaySec: -14, opacity: 0.09, color: '#67e8f9', variant: 'round' },
-  { id: 8, startLeft: '80%', startTop: '-20%', size: 52, durationSec: 28, delaySec: -23, opacity: 0.12, color: '#38bdf8', variant: 'striped' },
-  { id: 9, startLeft: '108%', startTop: '-6%', size: 34, durationSec: 19, delaySec: -9, opacity: 0.11, color: '#34d399', variant: 'round' },
-  { id: 10, startLeft: '120%', startTop: '34%', size: 54, durationSec: 27, delaySec: -20, opacity: 0.09, color: '#7dd3fc', variant: 'slim' },
-  { id: 11, startLeft: '55%', startTop: '-18%', size: 36, durationSec: 20, delaySec: -1, opacity: 0.11, color: '#22d3ee', variant: 'round' },
-  { id: 12, startLeft: '102%', startTop: '14%', size: 44, durationSec: 23, delaySec: -12, opacity: 0.13, color: '#5eead4', variant: 'striped' },
+  { id: 1, startLeft: '42%', startTop: '-12%', size: 58, durationSec: 26, delaySec: -4, opacity: 0.14, color: '#38bdf8', variant: 'striped', detectLabel: 'fish 99%', detectCycleSec: 17, detectDelaySec: -3 },
+  { id: 2, startLeft: '68%', startTop: '-16%', size: 42, durationSec: 22, delaySec: -11, opacity: 0.11, color: '#22d3ee', variant: 'round', detectLabel: 'round fish 96%', detectCycleSec: 23, detectDelaySec: -14 },
+  { id: 3, startLeft: '92%', startTop: '-10%', size: 68, durationSec: 32, delaySec: -19, opacity: 0.1, color: '#34d399', variant: 'slim', detectLabel: 'definitely fish', detectCycleSec: 29, detectDelaySec: -8 },
+  { id: 4, startLeft: '112%', startTop: '4%', size: 48, durationSec: 25, delaySec: -7, opacity: 0.13, color: '#7dd3fc', variant: 'round', detectLabel: 'not a rock 84%', detectCycleSec: 21, detectDelaySec: -17 },
+  { id: 5, startLeft: '118%', startTop: '24%', size: 62, durationSec: 29, delaySec: -16, opacity: 0.1, color: '#5eead4', variant: 'striped', detectLabel: 'fish 98%', detectCycleSec: 19, detectDelaySec: -5 },
+  { id: 6, startLeft: '114%', startTop: '46%', size: 38, durationSec: 21, delaySec: -2, opacity: 0.12, color: '#38bdf8', variant: 'slim', detectLabel: 'smol fish 93%', detectCycleSec: 25, detectDelaySec: -12 },
+  { id: 7, startLeft: '24%', startTop: '-14%', size: 46, durationSec: 24, delaySec: -14, opacity: 0.09, color: '#67e8f9', variant: 'round', detectLabel: 'fish? 87%', detectCycleSec: 27, detectDelaySec: -21 },
+  { id: 8, startLeft: '80%', startTop: '-20%', size: 52, durationSec: 28, delaySec: -23, opacity: 0.12, color: '#38bdf8', variant: 'striped', detectLabel: 'striped fish 97%', detectCycleSec: 20, detectDelaySec: -9 },
+  { id: 9, startLeft: '108%', startTop: '-6%', size: 34, durationSec: 19, delaySec: -9, opacity: 0.11, color: '#34d399', variant: 'round', detectLabel: 'tiny fish 95%', detectCycleSec: 24, detectDelaySec: -18 },
+  { id: 10, startLeft: '120%', startTop: '34%', size: 54, durationSec: 27, delaySec: -20, opacity: 0.09, color: '#7dd3fc', variant: 'slim', detectLabel: 'fast fish 91%', detectCycleSec: 22, detectDelaySec: -2 },
+  { id: 11, startLeft: '55%', startTop: '-18%', size: 36, durationSec: 20, delaySec: -1, opacity: 0.11, color: '#22d3ee', variant: 'round', detectLabel: 'fish 94%', detectCycleSec: 18, detectDelaySec: -11 },
+  { id: 12, startLeft: '102%', startTop: '14%', size: 44, durationSec: 23, delaySec: -12, opacity: 0.13, color: '#5eead4', variant: 'striped', detectLabel: 'suspicious fish 89%', detectCycleSec: 26, detectDelaySec: -6 },
 ];
 
 function CartoonFishSvg({
@@ -116,12 +119,26 @@ export function OceanFishBackground() {
           style={{
             left: fish.startLeft,
             top: fish.startTop,
-            opacity: fish.opacity,
             animationDuration: `${fish.durationSec}s`,
             animationDelay: `${fish.delaySec}s`,
           }}
         >
-          <CartoonFishSvg variant={fish.variant} color={fish.color} size={fish.size} />
+          <div className="ocean-fish__body" style={{ opacity: fish.opacity }}>
+            <CartoonFishSvg variant={fish.variant} color={fish.color} size={fish.size} />
+          </div>
+          <span
+            className="ocean-fish__bbox"
+            style={{
+              borderColor: fish.color,
+              color: fish.color,
+              animationDuration: `${fish.detectCycleSec}s`,
+              animationDelay: `${fish.detectDelaySec}s`,
+            }}
+          >
+            <span className="ocean-fish__bbox-tag" style={{ backgroundColor: fish.color }}>
+              {fish.detectLabel}
+            </span>
+          </span>
         </div>
       ))}
     </div>

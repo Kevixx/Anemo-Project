@@ -19,11 +19,11 @@ interface VideoListSidebarProps {
   onLogout: () => void;
 }
 
-type SidebarEntry =
+export type SidebarEntry =
   | { type: 'single'; video: Video }
   | { type: 'group'; groupId: string; groupName: string; parts: Video[] };
 
-function groupSidebarVideos(videos: Video[]): SidebarEntry[] {
+export function groupSidebarVideos(videos: Video[]): SidebarEntry[] {
   const entries: SidebarEntry[] = [];
   const groupBuckets = new Map<string, { type: 'group'; groupId: string; groupName: string; parts: Video[] }>();
 
@@ -50,7 +50,11 @@ function groupSidebarVideos(videos: Video[]): SidebarEntry[] {
     bucket.parts.sort((a, b) => (a.part_number ?? 0) - (b.part_number ?? 0));
   }
 
-  return entries;
+  return entries.map((entry) =>
+    entry.type === 'group' && entry.parts.length === 1
+      ? { type: 'single', video: entry.parts[0] }
+      : entry,
+  );
 }
 
 export function VideoListSidebar({

@@ -14,7 +14,12 @@ from app.exceptions import (
     StorageError,
 )
 from app.services.video_service import VideoService
-from tests.fakes import FakeDurationProber, InMemoryVideoRepository, InMemoryVideoStorage
+from tests.fakes import (
+    FakeDurationProber,
+    FakeVideoSplitter,
+    InMemoryVideoRepository,
+    InMemoryVideoStorage,
+)
 
 
 def _build_service(
@@ -120,3 +125,50 @@ def test_get_video_raises_not_found_for_unknown_id() -> None:
         asyncio.run(service.get_video(uuid4()))
 
     assert exc_info.value.code == "video_not_found"
+
+
+class _FailSecondUploadStorage(InMemoryVideoStorage):
+    def __init__(self) -> None:
+        super().__init__()
+        self._calls = 0
+
+    async def upload_video(
+        self,
+        *,
+        object_key: str,
+        content: bytes,
+        content_type: str,
+    ) -> str:
+        self._calls += 1
+        if self._calls == 2:
+            raise StorageError("Part 2 upload failed")
+        return await super().upload_video(
+            object_key=object_key,
+            content=content,
+            content_type=content_type,
+        )
+
+
+def test_split_upload_rolls_back_storage_and_creates_no_partial_db_rows_on_failure() -> None:
+    repo = InMemoryVideoRepository()
+    storage = _FailSecondUploadStorage()
+    splitter = FakeVideoSplitter(part_count=2)
+    service = VideoService(
+        repository=repo,
+        storage=storage,
+        duration_prober=FakeDurationProber(),
+        max_upload_size_bytes=500 * 1024 * 1024,
+        split_threshold_bytes=10,
+        video_splitter=splitter,
+    )
+    payload = VideoUploadPayload(
+        filename="harbour-02.mp4",
+        content_type="video/mp4",
+        content=b"x" * 20,
+    )
+
+    with pytest.raises(StorageError):
+        asyncio.run(service.upload_video(payload))
+
+    assert repo.list_all() == []
+    assert storage.stored_objects == {}

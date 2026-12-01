@@ -636,33 +636,35 @@ export function VideoWorkspaceView({
           />
         </div>
 
-        <EventTimelinePanel
-          videoId={video.id}
-          currentTime={player.currentTime}
-          duration={displayDuration}
-          events={allEvents}
-          activeEventId={activeEventId}
-          hideEmptyWater={hideEmptyWater}
-          hoveredAnnotationId={hoveredAnnotationId}
-          selectedAnnotationId={selectedAnnotationId}
-          boxColorByAnnotationId={boxColorByAnnotationId}
-          editRequest={editRequest}
-          focusEventRequest={focusEventRequest}
-          drawingTargetKey={boxDrawSession?.targetKey ?? null}
-          isInspectingFrame={isInspectingFrame}
-          onInspectCurrentTime={(ts) => runInspectFrame(ts)}
-          onStartDrawBox={handleStartDrawBox}
-          onCancelDrawBox={handleCancelDrawBox}
-          onHoverDraftBoxKey={setHoveredBoxKey}
-          onDraftBoxesChange={setDraftBoxes}
-          onToggleHideEmptyWater={setHideEmptyWater}
-          onSeek={player.seekTo}
-          onHoverAnnotation={setHoveredAnnotationId}
-          onSelectAnnotation={handleChipSelect}
-          onDraftRangeChange={setDraftRange}
-          onAnnotationsSynced={onAnnotationsSynced}
-          onAnnotationsDeleted={onAnnotationsDeleted}
-        />
+        <div className="events-panel-slot">
+          <EventTimelinePanel
+            videoId={video.id}
+            currentTime={player.currentTime}
+            duration={displayDuration}
+            events={allEvents}
+            activeEventId={activeEventId}
+            hideEmptyWater={hideEmptyWater}
+            hoveredAnnotationId={hoveredAnnotationId}
+            selectedAnnotationId={selectedAnnotationId}
+            boxColorByAnnotationId={boxColorByAnnotationId}
+            editRequest={editRequest}
+            focusEventRequest={focusEventRequest}
+            drawingTargetKey={boxDrawSession?.targetKey ?? null}
+            isInspectingFrame={isInspectingFrame}
+            onInspectCurrentTime={(ts) => runInspectFrame(ts)}
+            onStartDrawBox={handleStartDrawBox}
+            onCancelDrawBox={handleCancelDrawBox}
+            onHoverDraftBoxKey={setHoveredBoxKey}
+            onDraftBoxesChange={setDraftBoxes}
+            onToggleHideEmptyWater={setHideEmptyWater}
+            onSeek={player.seekTo}
+            onHoverAnnotation={setHoveredAnnotationId}
+            onSelectAnnotation={handleChipSelect}
+            onDraftRangeChange={setDraftRange}
+            onAnnotationsSynced={onAnnotationsSynced}
+            onAnnotationsDeleted={onAnnotationsDeleted}
+          />
+        </div>
       </div>
     </div>
   );

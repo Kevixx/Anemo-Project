@@ -46,7 +46,13 @@ class SupabaseVideoStorage:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+            transfer_timeout = httpx.Timeout(
+                connect=15.0,
+                read=max(120.0, self._timeout_seconds),
+                write=max(180.0, self._timeout_seconds),
+                pool=15.0,
+            )
+            async with httpx.AsyncClient(timeout=transfer_timeout) as client:
                 response = await client.post(upload_url, content=content, headers=headers)
         except httpx.HTTPError as exc:
             raise StorageError(f"Unable to reach Supabase Storage: {exc}") from exc
@@ -109,7 +115,13 @@ class SupabaseVideoStorage:
             headers = self._auth_headers()
 
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+            transfer_timeout = httpx.Timeout(
+                connect=15.0,
+                read=max(120.0, self._timeout_seconds),
+                write=max(120.0, self._timeout_seconds),
+                pool=15.0,
+            )
+            async with httpx.AsyncClient(timeout=transfer_timeout) as client:
                 response = await client.get(download_url, headers=headers)
         except httpx.HTTPError as exc:
             raise StorageError(f"Unable to download video from Supabase Storage: {exc}") from exc

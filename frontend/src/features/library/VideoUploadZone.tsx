@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import type { ChangeEvent, DragEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, DragEvent, MutableRefObject } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -15,9 +15,10 @@ import { formatFileSize } from '../player/formatters';
 
 interface VideoUploadZoneProps {
   onUploaded: (video: Video) => void;
+  pickerTriggerRef?: MutableRefObject<(() => void) | null>;
 }
 
-export function VideoUploadZone({ onUploaded }: VideoUploadZoneProps) {
+export function VideoUploadZone({ onUploaded, pickerTriggerRef }: VideoUploadZoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -58,6 +59,18 @@ export function VideoUploadZone({ onUploaded }: VideoUploadZoneProps) {
       inputRef.current?.click();
     }
   };
+
+  useEffect(() => {
+    if (!pickerTriggerRef) return;
+    pickerTriggerRef.current = () => {
+      if (!isUploading) {
+        inputRef.current?.click();
+      }
+    };
+    return () => {
+      pickerTriggerRef.current = null;
+    };
+  }, [pickerTriggerRef, isUploading]);
 
   return (
     <section className="upload-panel" aria-label="Upload underwater video">
@@ -113,33 +126,52 @@ export function VideoUploadZone({ onUploaded }: VideoUploadZoneProps) {
           {isUploading ? 'Uploading clip to AnemoHub…' : 'Drag & drop a video clip here'}
         </p>
         <p className="dropzone__hint">
-          or <span className="link-accent">browse your computer</span> · MP4, MOV, or WebM · clips
-          over {SPLIT_THRESHOLD_MB} MB auto-split into parts (up to {MAX_VIDEO_SIZE_MB} MB)
+          or <span className="link-accent">browse your computer</span> · MP4, MOV, or WebM
         </p>
 
         {selectedFile ? (
           <div className="selected-file-pill">
             <span className="selected-file-pill__name">{selectedFile.name}</span>
             <span className="selected-file-pill__size">{formatFileSize(selectedFile.size)}</span>
-            {selectedFile.size > SPLIT_THRESHOLD_BYTES ? (
-              <span className="summary-pill summary-pill--pass">
-                Auto-split (~{Math.max(2, Math.ceil(selectedFile.size / (SPLIT_THRESHOLD_BYTES * 0.88)))}{' '}
-                parts)
-              </span>
-            ) : null}
           </div>
         ) : null}
+      </div>
+
+      <div className="upload-limits" role="note" aria-label="Upload file size limits">
+        <div className="upload-limits__item">
+          <span className="upload-limits__badge">Up to {SPLIT_THRESHOLD_MB} MB</span>
+          <span className="upload-limits__text">Uploaded directly as a single clip</span>
+        </div>
+        <div className="upload-limits__item">
+          <span className="upload-limits__badge">
+            {SPLIT_THRESHOLD_MB}–{MAX_VIDEO_SIZE_MB} MB
+          </span>
+          <span className="upload-limits__text">
+            Automatically split into grouped parts (max {MAX_VIDEO_SIZE_MB} MB)
+          </span>
+        </div>
       </div>
 
       {isUploading ? (
         <ProgressBar
           percent={progress}
+          indeterminate={progress >= 100}
+          statusText={
+            selectedFile && selectedFile.size > SPLIT_THRESHOLD_BYTES
+              ? 'Processing parts…'
+              : 'Saving…'
+          }
           label={
             progress < 100
               ? `Uploading ${selectedFile?.name ?? 'video'}…`
               : selectedFile && selectedFile.size > SPLIT_THRESHOLD_BYTES
-                ? 'Splitting large clip into parts & saving…'
-                : 'Saving metadata & opening workspace…'
+                ? 'Splitting clip & uploading parts to storage…'
+                : 'Uploading to cloud storage & opening workspace…'
+          }
+          helperText={
+            progress >= 100 && selectedFile && selectedFile.size > SPLIT_THRESHOLD_BYTES
+              ? 'Large clips take a bit longer while parts are split and uploaded — please keep this page open.'
+              : undefined
           }
         />
       ) : null}

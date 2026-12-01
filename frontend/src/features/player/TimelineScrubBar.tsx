@@ -144,7 +144,20 @@ export function TimelineScrubBar({
         ) : null}
 
         {duration > 0
-          ? events.map((item) => {
+          ? [...events]
+              .sort((a, b) => {
+                // Render longer segments underneath shorter segments & point pins so overlapping clips stay clickable
+                const lenA =
+                  a.endTimestampSeconds !== null
+                    ? Math.max(0, a.endTimestampSeconds - a.timestampSeconds)
+                    : 0;
+                const lenB =
+                  b.endTimestampSeconds !== null
+                    ? Math.max(0, b.endTimestampSeconds - b.timestampSeconds)
+                    : 0;
+                return lenB - lenA;
+              })
+              .map((item) => {
               const startPct = Math.max(0, Math.min(100, (item.timestampSeconds / duration) * 100));
               const isHighlighted = item.id === activeEventId;
               const isSegment =

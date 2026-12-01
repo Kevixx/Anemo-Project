@@ -150,61 +150,63 @@ export function PlayerControls({
           </button>
         </div>
 
-        {hasLocalizedBoxes ? (
+        <div className="control-pill-group">
+          {hasLocalizedBoxes ? (
+            <button
+              type="button"
+              className={`icon-btn ${showBoxes ? "icon-btn--active" : ""}`}
+              onClick={onToggleBoxes}
+              aria-pressed={showBoxes}
+              title={showBoxes ? "Hide AI bounding boxes" : "Show AI bounding boxes"}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
+              </svg>
+              <span className="icon-btn__label">Boxes</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
-            className={`icon-btn ${showBoxes ? "icon-btn--active" : ""}`}
-            onClick={onToggleBoxes}
-            aria-pressed={showBoxes}
-            title={showBoxes ? "Hide AI bounding boxes" : "Show AI bounding boxes"}
+            className={`icon-btn ${isInspectOpen ? "icon-btn--active" : ""}`}
+            onClick={onToggleInspect}
+            disabled={isInspecting}
+            aria-expanded={isInspectOpen}
+            title="Ask AI to scan this exact frame"
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path
-                d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
-            </svg>
-            <span className="icon-btn__label">Boxes</span>
+            {isInspecting ? (
+              <span className="spinner spinner--xs" aria-hidden="true" />
+            ) : (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m21 21-4.35-4.35" strokeLinecap="round" />
+                <path d="M11 8v6M8 11h6" strokeLinecap="round" />
+              </svg>
+            )}
+            <span className="icon-btn__label">
+              {isInspecting ? "Scanning…" : "Inspect"}
+            </span>
           </button>
-        ) : null}
-
-        <button
-          type="button"
-          className={`icon-btn ${isInspectOpen ? "icon-btn--active" : ""}`}
-          onClick={onToggleInspect}
-          disabled={isInspecting}
-          aria-expanded={isInspectOpen}
-          title="Ask AI to scan this exact frame"
-        >
-          {isInspecting ? (
-            <span className="spinner spinner--xs" aria-hidden="true" />
-          ) : (
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m21 21-4.35-4.35" strokeLinecap="round" />
-              <path d="M11 8v6M8 11h6" strokeLinecap="round" />
-            </svg>
-          )}
-          <span className="icon-btn__label">
-            {isInspecting ? "Scanning…" : "Inspect"}
-          </span>
-        </button>
+        </div>
       </div>
 
       <div className="player-controls__right">
@@ -259,42 +261,44 @@ export function PlayerControls({
           ))}
         </div>
 
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onToggleMute}
-          aria-label={isMuted ? "Unmute" : "Mute"}
-          title={isMuted ? "Unmute" : "Mute"}
-        >
-          {isMuted ? (
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
-              <path d="m22 9-6 6m0-6 6 6" strokeLinecap="round" />
-            </svg>
-          ) : (
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
-              <path
-                d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
-        </button>
+        <div className="control-pill-group">
+          <button
+            type="button"
+            className="icon-btn icon-btn--square"
+            onClick={onToggleMute}
+            aria-label={isMuted ? "Unmute" : "Mute"}
+            title={isMuted ? "Unmute" : "Mute"}
+          >
+            {isMuted ? (
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
+                <path d="m22 9-6 6m0-6 6 6" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
+                <path
+                  d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

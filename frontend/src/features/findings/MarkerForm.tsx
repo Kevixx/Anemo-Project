@@ -112,8 +112,7 @@ export function MarkerForm({
     if (!targetRow) return;
     const input = speciesInputRefs.current.get(targetRow.key);
     if (!input) return;
-    input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    input.focus();
+    input.focus({ preventScroll: true });
     if (focusAnnotationId) {
       input.select();
     }
@@ -321,22 +320,40 @@ export function MarkerForm({
   };
 
   return (
-    <form className="marker-form" onSubmit={handleSubmit}>
+    <form className={`marker-form ${isEditing ? 'marker-form--inline' : ''}`} onSubmit={handleSubmit}>
       <div className="marker-form__header">
-        <span className="marker-form__title">{isEditing ? 'Edit marker' : 'New marker'}</span>
-        {!isEditing ? (
-          <button
-            type="button"
-            className="btn btn--ghost btn--xs"
-            disabled={isSaving || isInspectingFrame}
-            onClick={() => {
-              void onInspectCurrentTime(currentTime).then(() => onClose());
-            }}
-            title="Let AI detect species & boxes at this exact second"
-          >
-            {isInspectingFrame ? 'Scanning…' : '✦ Auto-scan this second'}
-          </button>
-        ) : null}
+        {isEditing && editingEvent ? (
+          <>
+            <span className="marker-form__title-group">
+              <span className="timestamp-chip">
+                {editingEvent.endTimestampSeconds !== null
+                  ? `${formatPreciseTimestamp(editingEvent.timestampSeconds)} – ${formatPreciseTimestamp(
+                      editingEvent.endTimestampSeconds,
+                    )}`
+                  : formatPreciseTimestamp(editingEvent.timestampSeconds)}
+              </span>
+              <span className="marker-form__title">Editing</span>
+            </span>
+            <span className={`event-tag event-tag--${editingEvent.kind}`}>
+              {editingEvent.badgeLabel}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="marker-form__title">New marker</span>
+            <button
+              type="button"
+              className="btn btn--ghost btn--xs"
+              disabled={isSaving || isInspectingFrame}
+              onClick={() => {
+                void onInspectCurrentTime(currentTime).then(() => onClose());
+              }}
+              title="Let AI detect species & boxes at this exact second"
+            >
+              {isInspectingFrame ? 'Scanning…' : '✦ Auto-scan this second'}
+            </button>
+          </>
+        )}
       </div>
 
       <div className="segmented-control segmented-control--sm" role="tablist">
@@ -446,10 +463,12 @@ export function MarkerForm({
         </div>
 
         {drafts.map((row, index) => {
-          const addTargetKey = `add:${row.key}`;
-          const isDrawingAdd = drawingTargetKey === addTargetKey;
+          const singleRedrawMode = row.count === 1 && row.bboxes.length === 1;
+          const targetKey = singleRedrawMode ? `redraw:${row.key}:0` : `add:${row.key}`;
+          const isDrawingActive = drawingTargetKey === targetKey;
           const rowLabel = row.speciesLabel.trim() || `Species ${index + 1}`;
           const nextNum = row.bboxes.length + 1;
+          const singleBoxKey = row.annotationId ? `${row.annotationId}:0` : `draft:${row.key}:0`;
 
           return (
             <div key={row.key} className="marker-form__species-block">
@@ -507,35 +526,57 @@ export function MarkerForm({
                 <button
                   type="button"
                   className={`marker-form__box-btn ${
-                    isDrawingAdd
+                    isDrawingActive
                       ? 'marker-form__box-btn--drawing'
                       : row.bboxes.length > 0
                         ? 'marker-form__box-btn--set'
                         : ''
                   }`}
+                  onMouseEnter={() => {
+                    if (singleRedrawMode) onHoverDraftBoxKey(singleBoxKey);
+                  }}
+                  onMouseLeave={() => {
+                    if (singleRedrawMode) onHoverDraftBoxKey(null);
+                  }}
                   onClick={() => {
-                    if (isDrawingAdd) {
+                    if (isDrawingActive) {
                       onCancelDrawBox();
                       return;
                     }
-                    onStartDrawBox(addTargetKey, `${rowLabel} #${nextNum}`, (bbox) => {
-                      updateSpeciesRow(row.key, (r) => {
-                        const nextBoxes = [...r.bboxes, bbox];
-                        return {
-                          ...r,
-                          bboxes: nextBoxes,
-                          count: Math.max(r.count, nextBoxes.length),
-                        };
+                    if (singleRedrawMode) {
+                      onStartDrawBox(targetKey, rowLabel, (bbox) => {
+                        updateSpeciesRow(row.key, (r) => ({ ...r, bboxes: [bbox] }));
                       });
-                    });
+                      return;
+                    }
+                    onStartDrawBox(
+                      targetKey,
+                      row.count > 1 || row.bboxes.length > 0 ? `${rowLabel} #${nextNum}` : rowLabel,
+                      (bbox) => {
+                        updateSpeciesRow(row.key, (r) => {
+                          const nextBoxes = [...r.bboxes, bbox];
+                          return {
+                            ...r,
+                            bboxes: nextBoxes,
+                            count: Math.max(r.count, nextBoxes.length),
+                          };
+                        });
+                      },
+                    );
                   }}
                   disabled={isSaving}
                   title={
-                    isDrawingAdd
+                    isDrawingActive
                       ? 'Cancel drawing box'
-                      : `Draw bounding box #${nextNum} for ${rowLabel}`
+                      : singleRedrawMode
+                        ? `Redraw bounding box for ${rowLabel}`
+                        : `Draw bounding box #${nextNum} for ${rowLabel}`
                   }
-                  aria-label={`Add bounding box #${nextNum} for ${rowLabel}`}
+                  aria-label={
+                    singleRedrawMode
+                      ? `Redraw bounding box for ${rowLabel}`
+                      : `Add bounding box for ${rowLabel}`
+                  }
                 >
                   <svg
                     width="14"
@@ -550,7 +591,11 @@ export function MarkerForm({
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
-                    <path d="M12 8.5v7M8.5 12h7" strokeLinecap="round" />
+                    {singleRedrawMode ? (
+                      <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
+                    ) : (
+                      <path d="M12 8.5v7M8.5 12h7" strokeLinecap="round" />
+                    )}
                   </svg>
                 </button>
 
@@ -567,7 +612,7 @@ export function MarkerForm({
                 ) : null}
               </div>
 
-              {row.bboxes.length > 0 ? (
+              {row.bboxes.length > 1 ? (
                 <ul className="marker-form__box-list" aria-label={`Bounding boxes for ${rowLabel}`}>
                   {row.bboxes.map((_bbox, boxIdx) => {
                     const redrawKey = `redraw:${row.key}:${boxIdx}`;

@@ -104,10 +104,47 @@ button {
   animation-iteration-count: infinite;
 }
 
+.ocean-fish__body {
+  display: inline-block;
+}
+
 .ocean-fish__svg {
   display: block;
   transform: rotate(-45deg);
   animation: fish-wiggle 3.2s ease-in-out infinite;
+}
+
+.ocean-fish__bbox {
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.05);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  animation-name: ai-detect-blink;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.ocean-fish__bbox-tag {
+  position: absolute;
+  left: -1.5px;
+  bottom: calc(100% + 2px);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #06131f;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+:root[data-theme='ocean-light'] .ocean-fish__bbox {
+  filter: brightness(0.72) saturate(1.25);
 }
 
 @keyframes swim-down-left {
@@ -129,10 +166,43 @@ button {
   }
 }
 
+@keyframes ai-detect-blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  82% {
+    opacity: 0.48;
+    transform: scale(1);
+  }
+  83.5% {
+    opacity: 0.14;
+    transform: scale(1);
+  }
+  85% {
+    opacity: 0.52;
+    transform: scale(1);
+  }
+  92% {
+    opacity: 0.44;
+    transform: scale(1);
+  }
+  96% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ocean-fish,
   .ocean-fish__svg {
     animation: none;
+  }
+
+  .ocean-fish__bbox {
+    display: none;
   }
 }
 
@@ -575,11 +645,10 @@ button {
 .video-group__parts {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 12px;
-  border-left: 1.5px solid var(--border-subtle);
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .video-list__item--nested {
@@ -913,6 +982,36 @@ button {
   color: var(--text-muted);
 }
 
+.upload-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.upload-limits__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.upload-limits__badge {
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.upload-limits__text {
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
 .progress-block {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -926,6 +1025,8 @@ button {
 .progress-block__header {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 12px;
   font-size: 0.84rem;
 }
 
@@ -933,9 +1034,24 @@ button {
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   font-weight: 600;
+  flex-shrink: 0;
+}
+
+.progress-block__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progress-block__helper {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.4;
 }
 
 .progress-track {
+  position: relative;
   height: 6px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.16);
@@ -946,6 +1062,23 @@ button {
   height: 100%;
   background: linear-gradient(90deg, #0ea5e9, #22d3ee);
   transition: width 120ms linear;
+}
+
+.progress-fill--indeterminate {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: 999px;
+  animation: progress-slide 1.25s ease-in-out infinite;
+}
+
+@keyframes progress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
 }
 
 /* ── Alerts & Badges ────────────────────────────────────────────────────── */
@@ -1052,7 +1185,7 @@ button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .workspace__primary {
@@ -1060,6 +1193,11 @@ button {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+.events-panel-slot {
+  position: relative;
+  min-height: 520px;
 }
 
 .scan-bar {
@@ -2303,7 +2441,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   padding-top: 8px;
   border-top: 1px solid var(--border-subtle);
@@ -2313,8 +2451,12 @@ button {
 .player-controls__right {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.player-controls__right {
+  margin-left: auto;
 }
 
 .control-pill-group {
@@ -2332,15 +2474,21 @@ button {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 30px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 7px;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 100ms ease, color 100ms ease;
+}
+
+.icon-btn--square {
+  width: 28px;
+  padding: 0;
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -2370,6 +2518,7 @@ button {
   border-radius: 50%;
   background: var(--accent-strong);
   color: var(--text-on-accent);
+  flex-shrink: 0;
 }
 
 .icon-btn--play:hover:not(:disabled) {
@@ -2385,11 +2534,12 @@ button {
 .timestamp-readout {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.78rem;
-  padding: 0 4px;
+  font-size: 0.74rem;
+  white-space: nowrap;
+  padding: 0 2px;
 }
 
 .timestamp-readout__current {
@@ -2406,7 +2556,7 @@ button {
   font-size: inherit;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  padding: 2px 5px;
+  padding: 2px 4px;
   cursor: text;
   transition: background 110ms ease, border-color 110ms ease;
 }
@@ -2417,15 +2567,15 @@ button {
 }
 
 .timestamp-readout__input {
-  width: 64px;
+  width: 62px;
   height: 24px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 5px;
   border: 1px solid var(--accent);
   background: var(--bg-deep);
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -2440,6 +2590,7 @@ button {
 
 .rate-group {
   display: inline-flex;
+  align-items: center;
   background: var(--bg-deep);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -2448,13 +2599,15 @@ button {
 }
 
 .rate-chip {
+  height: 28px;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 0 6px;
   border-radius: 6px;
+  white-space: nowrap;
   transition: background 100ms ease, color 100ms ease;
 }
 
@@ -2470,11 +2623,13 @@ button {
 /* ── Event Markers Panel ────────────────────────────────────────────────── */
 
 .events-panel {
+  position: absolute;
+  inset: 0;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: 76vh;
+  overflow: hidden;
 }
 
 .events-panel__header {
@@ -2550,6 +2705,19 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.marker-form--inline {
+  background: var(--bg-elevated);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 22px rgba(4, 18, 32, 0.22);
+}
+
+.marker-form__title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 
 .segmented-control--sm .segmented-control__btn {
@@ -2880,6 +3048,8 @@ button {
 }
 
 .event-card-list {
+  flex: 1;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3077,7 +3247,13 @@ button {
     grid-template-columns: 1fr;
   }
 
+  .events-panel-slot {
+    position: static;
+    min-height: 0;
+  }
+
   .events-panel {
+    position: static;
     max-height: none;
   }
 }
@@ -3170,5 +3346,14 @@ button {
 
   .trace-card__body {
     grid-template-columns: 1fr;
+  }
+
+  .upload-limits {
+    grid-template-columns: 1fr;
+  }
+
+  .player-controls__left,
+  .player-controls__right {
+    flex-wrap: wrap;
   }
 }

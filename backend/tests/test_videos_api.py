@@ -350,3 +350,77 @@ def test_create_segment_annotations_and_reject_invalid_range(tmp_path: Path) -> 
         )
         assert clear_end_res.status_code == 200
         assert clear_end_res.json()["end_timestamp_seconds"] is None
+
+
+def test_patch_annotation_updates_status_and_multi_bboxes_and_handles_missing(
+    tmp_path: Path,
+) -> None:
+    with _build_client(tmp_path) as client:
+        upload_res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-02.mp4", b"fake-mp4", "video/mp4")},
+        )
+        video_id = upload_res.json()["id"]
+
+        created = client.post(
+            f"/videos/{video_id}/annotations/batch",
+            headers=AUTH_HEADERS,
+            json={
+                "timestamp_seconds": 3.5,
+                "sightings": [
+                    {
+                        "species_label": "fish",
+                        "count": 2,
+                        "bboxes": [[0.1, 0.2, 0.3, 0.4], [0.5, 0.5, 0.7, 0.8]],
+                    }
+                ],
+            },
+        )
+        assert created.status_code == 201
+        ann = created.json()[0]
+        ann_id = ann["id"]
+        assert len(ann["bboxes"]) == 2
+        assert ann["bbox"] == [0.1, 0.2, 0.3, 0.4]
+
+        # Dismiss as false positive, then restore and verify
+        dismissed = client.patch(
+            f"/annotations/{ann_id}",
+            headers=AUTH_HEADERS,
+            json={"status": "false_positive"},
+        )
+        assert dismissed.status_code == 200
+        assert dismissed.json()["status"] == "false_positive"
+
+        verified = client.patch(
+            f"/annotations/{ann_id}",
+            headers=AUTH_HEADERS,
+            json={
+                "status": "verified",
+                "count": 1,
+                "bboxes": [[0.15, 0.25, 0.35, 0.45]],
+            },
+        )
+        assert verified.status_code == 200
+        verified_body = verified.json()
+        assert verified_body["status"] == "verified"
+        assert verified_body["count"] == 1
+        assert verified_body["bboxes"] == [[0.15, 0.25, 0.35, 0.45]]
+        assert verified_body["bbox"] == [0.15, 0.25, 0.35, 0.45]
+
+        cleared = client.patch(
+            f"/annotations/{ann_id}",
+            headers=AUTH_HEADERS,
+            json={"clear_bbox": True},
+        )
+        assert cleared.status_code == 200
+        assert cleared.json()["bbox"] is None
+        assert cleared.json()["bboxes"] == []
+
+        missing = client.patch(
+            f"/annotations/{uuid4()}",
+            headers=AUTH_HEADERS,
+            json={"status": "verified"},
+        )
+        assert missing.status_code == 404
+        assert missing.json()["code"] == "annotation_not_found"

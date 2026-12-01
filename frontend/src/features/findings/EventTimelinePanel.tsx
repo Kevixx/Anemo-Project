@@ -97,6 +97,8 @@ export function EventTimelinePanel({
 
   const visibleEvents = hideEmptyWater ? events.filter((item) => item.isActive) : events;
   const activeCount = events.filter((item) => item.isActive).length;
+  const isCreating = isFormOpen && editingEvent === null;
+  const editingEventId = isFormOpen && editingEvent ? editingEvent.id : null;
 
   const scrollCardIntoPanel = (eventId: string) => {
     const node = cardRefs.current.get(eventId);
@@ -117,6 +119,14 @@ export function EventTimelinePanel({
   }, [focusEventRequest]);
 
   useEffect(() => {
+    if (!editingEventId) return;
+    const rafId = window.requestAnimationFrame(() => {
+      scrollCardIntoPanel(editingEventId);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [editingEventId, focusNonce]);
+
+  useEffect(() => {
     if (!selectedAnnotationId) return;
     const targetEvent = events.find((ev) =>
       ev.sightings.some((s) => s.id === selectedAnnotationId),
@@ -132,13 +142,16 @@ export function EventTimelinePanel({
     );
     if (!targetEvent) return;
     handledEditNonceRef.current = editRequest.nonce;
+    if (!targetEvent.isActive && hideEmptyWater) {
+      onToggleHideEmptyWater(false);
+    }
     setError(null);
     setEditingEvent(targetEvent);
     setFocusAnnotationId(editRequest.annotationId);
     setFocusNonce(editRequest.nonce);
     setIsFormOpen(true);
     onSeek(targetEvent.timestampSeconds);
-  }, [editRequest, events, onSeek]);
+  }, [editRequest, events, hideEmptyWater, onSeek, onToggleHideEmptyWater]);
 
   const openCreateForm = () => {
     setError(null);
@@ -149,6 +162,9 @@ export function EventTimelinePanel({
   };
 
   const openEditForm = (item: TimelineEvent, targetAnnotationId: string | null = null) => {
+    if (!item.isActive && hideEmptyWater) {
+      onToggleHideEmptyWater(false);
+    }
     setError(null);
     setEditingEvent(item);
     setFocusAnnotationId(targetAnnotationId);
@@ -229,10 +245,10 @@ export function EventTimelinePanel({
 
         <button
           type="button"
-          className={`btn btn--sm ${isFormOpen ? 'btn--ghost' : 'btn--primary'}`}
-          onClick={() => (isFormOpen ? closeForm() : openCreateForm())}
+          className={`btn btn--sm ${isCreating ? 'btn--ghost' : 'btn--primary'}`}
+          onClick={() => (isCreating ? closeForm() : openCreateForm())}
         >
-          {isFormOpen ? 'Close' : `+ Mark ${formatTimestamp(currentTime)}`}
+          {isCreating ? 'Close' : `+ Mark ${formatTimestamp(currentTime)}`}
         </button>
       </div>
 
@@ -292,14 +308,14 @@ export function EventTimelinePanel({
         </div>
       ) : null}
 
-      {isFormOpen ? (
+      {isCreating ? (
         <MarkerForm
-          key={editingEvent ? `edit-${editingEvent.id}` : 'create-new'}
+          key="create-new"
           videoId={videoId}
           currentTime={currentTime}
           duration={duration}
-          editingEvent={editingEvent}
-          focusAnnotationId={focusAnnotationId}
+          editingEvent={null}
+          focusAnnotationId={null}
           focusNonce={focusNonce}
           drawingTargetKey={drawingTargetKey}
           isInspectingFrame={isInspectingFrame}
@@ -346,6 +362,7 @@ export function EventTimelinePanel({
             const hasHighlightedSighting = item.sightings.some(
               (s) => s.id === hoveredAnnotationId || s.id === selectedAnnotationId,
             );
+            const isEditingThisCard = editingEventId === item.id;
 
             return (
               <li
@@ -358,6 +375,28 @@ export function EventTimelinePanel({
                   }
                 }}
               >
+                {isEditingThisCard ? (
+                  <MarkerForm
+                    key={`edit-${item.id}`}
+                    videoId={videoId}
+                    currentTime={currentTime}
+                    duration={duration}
+                    editingEvent={item}
+                    focusAnnotationId={focusAnnotationId}
+                    focusNonce={focusNonce}
+                    drawingTargetKey={drawingTargetKey}
+                    isInspectingFrame={isInspectingFrame}
+                    onInspectCurrentTime={onInspectCurrentTime}
+                    onStartDrawBox={onStartDrawBox}
+                    onCancelDrawBox={onCancelDrawBox}
+                    onHoverDraftBoxKey={onHoverDraftBoxKey}
+                    onDraftBoxesChange={onDraftBoxesChange}
+                    onDraftRangeChange={onDraftRangeChange}
+                    onError={setError}
+                    onClose={closeForm}
+                    onSaved={onAnnotationsSynced}
+                  />
+                ) : (
                 <div
                   role="button"
                   tabIndex={0}
@@ -580,6 +619,7 @@ export function EventTimelinePanel({
                     </div>
                   ) : null}
                 </div>
+                )}
               </li>
             );
           })}
