@@ -16,10 +16,12 @@ export interface TimelineSighting {
 
 export interface TimelineEvent {
   id: string;
+  frameAnalysisId: string | null;
   timestampSeconds: number;
   endTimestampSeconds: number | null;
   title: string;
   subtitle: string;
+  customPrompt?: string | null;
   kind: TimelineEventKind;
   isActive: boolean;
   hasAiSource: boolean;
@@ -36,7 +38,11 @@ function resolveGroupKindAndBadge(items: Annotation[]): {
   if (activeItems.length === 0) {
     return { kind: 'false_positive', badgeLabel: 'False positive', isActive: false };
   }
+  const hasPredicted = activeItems.some((item) => item.status === 'predicted');
   const hasVerified = activeItems.some((item) => item.status === 'verified');
+  if (hasPredicted && hasVerified) {
+    return { kind: 'predicted', badgeLabel: 'ML + Biologist', isActive: true };
+  }
   if (hasVerified) {
     const allBiologist = activeItems.every((item) => item.source === 'biologist');
     return {
@@ -48,27 +54,49 @@ function resolveGroupKindAndBadge(items: Annotation[]): {
   return { kind: 'predicted', badgeLabel: 'ML predicted', isActive: true };
 }
 
+function findMatchingFrameForAnnotation(
+  annotation: Annotation,
+  frames: FrameAnalysis[],
+  frameById: Map<string, FrameAnalysis>,
+): FrameAnalysis | undefined {
+  if (annotation.frame_analysis_id) {
+    return frameById.get(annotation.frame_analysis_id);
+  }
+  if (annotation.end_timestamp_seconds !== null) {
+    return undefined;
+  }
+  return frames.find(
+    (frame) => Math.abs(frame.timestamp_seconds - annotation.timestamp_seconds) <= 0.05,
+  );
+}
+
 function groupAnnotationsByMoment(
   annotations: Annotation[],
+  frames: FrameAnalysis[],
   frameById: Map<string, FrameAnalysis>,
-): TimelineEvent[] {
-  const groups = new Map<string, Annotation[]>();
+): { events: TimelineEvent[]; coveredFrameIds: Set<string> } {
+  const groups = new Map<string, { frameId: string | null; items: Annotation[] }>();
+  const coveredFrameIds = new Set<string>();
 
   for (const annotation of annotations) {
+    const matchedFrame = findMatchingFrameForAnnotation(annotation, frames, frameById);
     const endKey =
       annotation.end_timestamp_seconds !== null
         ? annotation.end_timestamp_seconds.toFixed(1)
         : 'pt';
-    const key = annotation.frame_analysis_id
-      ? `frame:${annotation.frame_analysis_id}`
+    const key = matchedFrame
+      ? `frame:${matchedFrame.id}`
       : `ts:${annotation.timestamp_seconds.toFixed(1)}:${endKey}`;
-    const bucket = groups.get(key) ?? [];
-    bucket.push(annotation);
+    if (matchedFrame) {
+      coveredFrameIds.add(matchedFrame.id);
+    }
+    const bucket = groups.get(key) ?? { frameId: matchedFrame?.id ?? null, items: [] };
+    bucket.items.push(annotation);
     groups.set(key, bucket);
   }
 
   const events: TimelineEvent[] = [];
-  for (const [groupKey, items] of groups.entries()) {
+  for (const [groupKey, { frameId, items }] of groups.entries()) {
     const { kind, badgeLabel, isActive } = resolveGroupKindAndBadge(items);
     const activeItems = isActive
       ? items.filter((item) => item.status !== 'false_positive')
@@ -81,13 +109,18 @@ function groupAnnotationsByMoment(
     }));
 
     const firstNote = items.find((item) => item.notes.trim().length > 0)?.notes.trim();
-    const linkedFrame = items[0].frame_analysis_id
-      ? frameById.get(items[0].frame_analysis_id)
-      : undefined;
-    const subtitle = firstNote || linkedFrame?.summary || '';
+    const linkedFrame = frameId ? frameById.get(frameId) : undefined;
+    const customPrompt =
+      typeof linkedFrame?.raw_model_output?.custom_prompt === 'string' &&
+      linkedFrame.raw_model_output.custom_prompt.trim().length > 0
+        ? linkedFrame.raw_model_output.custom_prompt.trim()
+        : null;
+    const subtitle = customPrompt
+      ? linkedFrame?.summary || firstNote || ''
+      : firstNote || linkedFrame?.summary || '';
 
     const summaryTitle = sightings.map((s) => `${s.speciesLabel} x${s.count}`).join(', ');
-    const startSec = items[0].timestamp_seconds;
+    const startSec = linkedFrame ? linkedFrame.timestamp_seconds : items[0].timestamp_seconds;
     const endSec =
       items[0].end_timestamp_seconds !== null && items[0].end_timestamp_seconds > startSec
         ? items[0].end_timestamp_seconds
@@ -97,10 +130,12 @@ function groupAnnotationsByMoment(
 
     events.push({
       id: `moment-${groupKey}`,
+      frameAnalysisId: frameId,
       timestampSeconds: startSec,
       endTimestampSeconds: endSec,
       title: summaryTitle,
       subtitle,
+      customPrompt,
       kind,
       isActive,
       hasAiSource,
@@ -109,17 +144,25 @@ function groupAnnotationsByMoment(
     });
   }
 
-  return events;
+  return { events, coveredFrameIds };
 }
 
 function mapUnannotatedFrameEvent(frame: FrameAnalysis): TimelineEvent {
+  const customPrompt =
+    typeof frame.raw_model_output?.custom_prompt === 'string' &&
+    frame.raw_model_output.custom_prompt.trim().length > 0
+      ? frame.raw_model_output.custom_prompt.trim()
+      : null;
+
   return {
     id: `frame-${frame.id}`,
+    frameAnalysisId: frame.id,
     timestampSeconds: frame.timestamp_seconds,
     endTimestampSeconds: null,
     title: frame.has_marine_life ? 'Marine life detected' : 'Empty water',
     subtitle:
       frame.summary || (frame.has_marine_life ? 'Activity flagged by scan.' : 'No species detected.'),
+    customPrompt,
     kind: frame.has_marine_life ? 'active_frame' : 'empty_water',
     isActive: frame.has_marine_life,
     hasAiSource: true,
@@ -133,15 +176,13 @@ export function buildTimelineEvents(
   annotations: Annotation[],
 ): TimelineEvent[] {
   const frameById = new Map(frameAnalyses.map((frame) => [frame.id, frame]));
-  const annotatedFrameIds = new Set(
-    annotations
-      .map((item) => item.frame_analysis_id)
-      .filter((id): id is string => Boolean(id)),
+  const { events: groupedAnnotations, coveredFrameIds } = groupAnnotationsByMoment(
+    annotations,
+    frameAnalyses,
+    frameById,
   );
-
-  const groupedAnnotations = groupAnnotationsByMoment(annotations, frameById);
   const frameEvents = frameAnalyses
-    .filter((frame) => !annotatedFrameIds.has(frame.id))
+    .filter((frame) => !coveredFrameIds.has(frame.id))
     .map(mapUnannotatedFrameEvent);
 
   return [...groupedAnnotations, ...frameEvents].sort(

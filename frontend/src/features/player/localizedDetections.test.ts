@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Annotation, FrameAnalysis } from '../../types/domain';
 import {
+  applyBoxDrag,
   buildColorMapByAnnotationId,
   buildLinkedFrameDetections,
   extractFrameDetections,
@@ -134,5 +135,44 @@ describe('localizedDetections', () => {
     expect(activeInside[0]?.bbox).toEqual([0.2, 0.4, 0.5, 0.8]);
 
     expect(findActiveLinkedDetections([], manualAnnotations, 6.5, colors)).toHaveLength(0);
+  });
+
+  it('resizes and moves bounding box borders within frame bounds', () => {
+    const start: [number, number, number, number] = [0.2, 0.3, 0.5, 0.7];
+    expect(applyBoxDrag(start, 'se', 0.1, 0.05)).toEqual([0.2, 0.3, 0.6, 0.75]);
+    expect(applyBoxDrag(start, 'nw', -0.5, -0.5)).toEqual([0, 0, 0.5, 0.7]);
+    expect(applyBoxDrag(start, 'move', 0.8, 0.5)).toEqual([0.7, 0.6, 1, 1]);
+  });
+
+  it('syncs biologist-added boxes on an AI frame to the exact same visibility window', () => {
+    const frame1 = makeFrame('f1', 1.4, {
+      localized_detections: [{ species_label: 'fish', count: 1, bbox: [0.1, 0.2, 0.3, 0.4] }],
+    });
+    const frame2 = makeFrame('f2', 2.0, {
+      localized_detections: [{ species_label: 'crab', count: 1, bbox: [0.5, 0.5, 0.7, 0.8] }],
+    });
+    const annotations: Annotation[] = [
+      makeAnnotation({ id: 'ann-fish', frame_analysis_id: 'f1', timestamp_seconds: 1.4, species_label: 'fish' }),
+      makeAnnotation({
+        id: 'ann-oct',
+        frame_analysis_id: 'f1',
+        timestamp_seconds: 1.4,
+        species_label: 'octopus',
+        status: 'verified',
+        source: 'biologist',
+        bbox: [0.6, 0.5, 0.8, 0.9],
+      }),
+      makeAnnotation({ id: 'ann-crab', frame_analysis_id: 'f2', timestamp_seconds: 2.0, species_label: 'crab' }),
+    ];
+
+    const colors = buildColorMapByAnnotationId([frame1, frame2], annotations);
+    // At t=1.4 both fish and biologist-added octopus are active with distinct colors
+    const atF1 = findActiveLinkedDetections([frame1, frame2], annotations, 1.4, colors);
+    expect(atF1.map((d) => d.speciesLabel)).toEqual(['fish', 'octopus']);
+    expect(atF1[0]?.color).not.toBe(atF1[1]?.color);
+
+    // At t=1.9 (closer to f2=2.0 than f1=1.4), BOTH fish and octopus disappear together (no lag!)
+    const atF2 = findActiveLinkedDetections([frame1, frame2], annotations, 1.9, colors);
+    expect(atF2.map((d) => d.speciesLabel)).toEqual(['crab']);
   });
 });

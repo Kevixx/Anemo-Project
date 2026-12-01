@@ -72,6 +72,8 @@ export function EventTimelinePanel({
 }: EventTimelinePanelProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<TimelineEvent | null>(null);
+  const [focusAnnotationId, setFocusAnnotationId] = useState<string | null>(null);
+  const [focusNonce, setFocusNonce] = useState(0);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const [updatingIds, setUpdatingIds] = useState<Set<string>>(() => new Set());
   const [lastDismissed, setLastDismissed] = useState<{
@@ -81,6 +83,7 @@ export function EventTimelinePanel({
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cardRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const handledEditNonceRef = useRef<number | null>(null);
 
   const visibleEvents = hideEmptyWater ? events.filter((item) => item.isActive) : events;
   const activeCount = events.filter((item) => item.isActive).length;
@@ -96,13 +99,16 @@ export function EventTimelinePanel({
   }, [selectedAnnotationId, events]);
 
   useEffect(() => {
-    if (!editRequest) return;
+    if (!editRequest || handledEditNonceRef.current === editRequest.nonce) return;
     const targetEvent = events.find((ev) =>
       ev.sightings.some((s) => s.id === editRequest.annotationId),
     );
     if (!targetEvent) return;
+    handledEditNonceRef.current = editRequest.nonce;
     setError(null);
     setEditingEvent(targetEvent);
+    setFocusAnnotationId(editRequest.annotationId);
+    setFocusNonce(editRequest.nonce);
     setIsFormOpen(true);
     onSeek(targetEvent.timestampSeconds);
   }, [editRequest, events, onSeek]);
@@ -110,12 +116,16 @@ export function EventTimelinePanel({
   const openCreateForm = () => {
     setError(null);
     setEditingEvent(null);
+    setFocusAnnotationId(null);
+    setFocusNonce((n) => n + 1);
     setIsFormOpen(true);
   };
 
-  const openEditForm = (item: TimelineEvent) => {
+  const openEditForm = (item: TimelineEvent, targetAnnotationId: string | null = null) => {
     setError(null);
     setEditingEvent(item);
+    setFocusAnnotationId(targetAnnotationId);
+    setFocusNonce((n) => n + 1);
     setIsFormOpen(true);
     onSeek(item.timestampSeconds);
   };
@@ -123,6 +133,7 @@ export function EventTimelinePanel({
   const closeForm = () => {
     setIsFormOpen(false);
     setEditingEvent(null);
+    setFocusAnnotationId(null);
     setError(null);
     onDraftRangeChange(null);
   };
@@ -261,6 +272,8 @@ export function EventTimelinePanel({
           currentTime={currentTime}
           duration={duration}
           editingEvent={editingEvent}
+          focusAnnotationId={focusAnnotationId}
+          focusNonce={focusNonce}
           drawingRowKey={drawingRowKey}
           isInspectingFrame={isInspectingFrame}
           onInspectCurrentTime={onInspectCurrentTime}
@@ -404,6 +417,10 @@ export function EventTimelinePanel({
                                 item.timestampSeconds,
                               );
                             }}
+                            onDoubleClick={(event) => {
+                              event.stopPropagation();
+                              openEditForm(item, s.id);
+                            }}
                             title={
                               boxColor
                                 ? `Highlight ${s.speciesLabel} on video frame`
@@ -434,6 +451,12 @@ export function EventTimelinePanel({
                         );
                       })}
                     </div>
+                  ) : null}
+
+                  {item.customPrompt ? (
+                    <p className="event-card__prompt">
+                      <span className="event-card__prompt-tag">Q:</span> {item.customPrompt}
+                    </p>
                   ) : null}
 
                   {item.subtitle ? <p className="event-card__desc">{item.subtitle}</p> : null}

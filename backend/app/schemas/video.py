@@ -74,6 +74,7 @@ def _validate_bbox(bbox: list[float] | None) -> list[float] | None:
 
 
 class AnnotationCreateRequest(BaseModel):
+    frame_analysis_id: UUID | None = None
     timestamp_seconds: float = Field(ge=0.0)
     end_timestamp_seconds: float | None = Field(default=None, ge=0.0)
     species_label: str = Field(min_length=1, max_length=255)
@@ -104,6 +105,7 @@ class SpeciesSightingInput(BaseModel):
 
 
 class AnnotationBatchCreateRequest(BaseModel):
+    frame_analysis_id: UUID | None = None
     timestamp_seconds: float = Field(ge=0.0)
     end_timestamp_seconds: float | None = Field(default=None, ge=0.0)
     notes: str = Field(default="", max_length=2000)

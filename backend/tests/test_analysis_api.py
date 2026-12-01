@@ -100,6 +100,24 @@ def test_inspect_frame_endpoint_persists_finding_with_custom_prompt(tmp_path: Pa
         assert len(ws["frame_analyses"]) == 1
         assert len(ws["annotations"]) == 2
 
+        # Biologist adds a missing species directly onto the inspected frame
+        frame_id = body["frame_analysis"]["id"]
+        add_res = client.post(
+            f"/videos/{video_id}/annotations/batch",
+            headers=AUTH_HEADERS,
+            json={
+                "frame_analysis_id": frame_id,
+                "timestamp_seconds": 3.45,
+                "notes": "Added crab on rock",
+                "sightings": [
+                    {"species_label": "Crab", "count": 1, "bbox": [0.4, 0.5, 0.6, 0.75]}
+                ],
+            },
+        )
+        assert add_res.status_code == 201
+        assert add_res.json()[0]["frame_analysis_id"] == frame_id
+        assert add_res.json()[0]["bbox"] == [0.4, 0.5, 0.6, 0.75]
+
 
 def test_ffmpeg_frame_sampler_on_real_sample_clip() -> None:
     samples = sorted(Path("../clips").rglob("*.mp4"))

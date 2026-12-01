@@ -22,7 +22,7 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 
 ---
 
-## Epic 1: Video Upload & Playback
+## Epic 1: Video Upload & Playback ✅
 
 ### US-1.1 — Upload an Underwater Video `P0` ✅
 **As a** Marine Biologist,  
@@ -56,7 +56,7 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 
 ---
 
-## Epic 2: Activity Filtering ("Skip the Empty Water")
+## Epic 2: Activity Filtering ("Skip the Empty Water") ✅
 
 ### US-2.1 — Automated Frame Sampling & Analysis Trigger `P0` ✅
 **As a** Marine Biologist,  
@@ -71,7 +71,7 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 
 ---
 
-## Epic 3: Interactive ML Analysis (Featherless.ai)
+## Epic 3: Interactive ML Analysis (Featherless.ai) ✅
 
 ### US-3.1 — Ask the Video (Interactive Q&A) `P0` ✅
 **As a** Marine Biologist,  
@@ -106,7 +106,7 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 
 ---
 
-## Epic 4: Persistence & Data Export
+## Epic 4: Persistence & Data Export 🟡 *(P0 Complete · P2 Export Optional)*
 
 ### US-4.1 — Persist All Work Across Page Reloads `P0` ✅
 **As a** Marine Biologist,  
@@ -128,7 +128,7 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 
 ---
 
-## Epic 5: Live Deployment & Reviewer Experience
+## Epic 5: Live Deployment & Reviewer Experience ✅
 
 ### US-5.1 — Zero-Config Hosted Experience `P0` ✅
 **As a** Reviewer (Biel or Razvan),  

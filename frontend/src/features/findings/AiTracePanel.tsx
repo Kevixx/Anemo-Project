@@ -55,8 +55,9 @@ function FrameTraceCard({
             {formatPreciseTimestamp(frame.timestamp_seconds)}
           </button>
           <span className="pass-badge">
-            Pass {passNumber}
-            {offsetLabel}
+            {trace.inspection_mode === 'single_frame'
+              ? 'Inspect'
+              : `Pass ${passNumber}${offsetLabel}`}
           </span>
           <span
             className={`event-tag ${
@@ -129,6 +130,11 @@ function FrameTraceCard({
         <div className="trace-card__content">
           {tab === 'parsed' ? (
             <>
+              {trace.custom_prompt ? (
+                <p className="event-card__prompt">
+                  <span className="event-card__prompt-tag">Q:</span> {trace.custom_prompt}
+                </p>
+              ) : null}
               <p className="trace-card__summary">{frame.summary}</p>
               <pre className="trace-code">
                 {JSON.stringify(

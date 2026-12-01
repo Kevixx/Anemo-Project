@@ -148,6 +148,7 @@ def create_video_annotation(
 ) -> AnnotationResponse:
     record = service.create_biologist_annotation(
         video_id=video_id,
+        frame_analysis_id=body.frame_analysis_id,
         timestamp_seconds=body.timestamp_seconds,
         end_timestamp_seconds=body.end_timestamp_seconds,
         species_label=body.species_label,
@@ -170,6 +171,7 @@ def create_video_annotations_batch(
 ) -> list[AnnotationResponse]:
     records = service.create_biologist_annotations_batch(
         video_id=video_id,
+        frame_analysis_id=body.frame_analysis_id,
         timestamp_seconds=body.timestamp_seconds,
         end_timestamp_seconds=body.end_timestamp_seconds,
         notes=body.notes,

@@ -30,7 +30,15 @@ export function useVideoPlayer({ videoKey, initialDuration }: UseVideoPlayerOpti
     if (element && element.readyState >= 2) {
       setIsMediaReady(true);
     }
-  }, [videoKey, initialDuration]);
+    // Only reset playback when switching to a different video clip
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoKey]);
+
+  useEffect(() => {
+    if (initialDuration !== null && initialDuration > 0) {
+      setDuration((prev) => (prev > 0 ? prev : initialDuration));
+    }
+  }, [initialDuration]);
 
   // Smooth 60fps playhead updates while playing (instead of ~4fps timeupdate events)
   useEffect(() => {

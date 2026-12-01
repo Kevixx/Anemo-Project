@@ -527,7 +527,7 @@ button {
   padding: 8px 14px;
   font-weight: 600;
   font-size: 0.84rem;
-  line-height: 1;
+  line-height: 1.2;
   white-space: nowrap;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -535,11 +535,18 @@ button {
 .btn svg {
   display: block;
   flex-shrink: 0;
+  transform: translateY(-0.5px);
+}
+
+.btn span {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .btn--sm {
-  min-height: 32px;
-  padding: 6px 11px;
+  height: 32px;
+  padding: 0 11px;
   font-size: 0.78rem;
 }
 
@@ -583,20 +590,13 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.18);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-}
-
-.spinner--btn {
-  width: 13px;
-  height: 13px;
-  border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.3);
-  border-top-color: currentColor;
 }
 
 .btn--secondary {
@@ -1093,15 +1093,30 @@ button {
   flex-wrap: wrap;
 }
 
+.scan-bar__controls .rate-group {
+  height: 32px;
+  align-items: center;
+}
+
+.scan-bar__controls .rate-chip {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+}
+
 .interval-picker {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: 32px;
 }
 
 .interval-picker__label {
   font-size: 0.74rem;
   font-weight: 600;
+  line-height: 1;
   color: var(--text-muted);
 }
 
@@ -1528,6 +1543,8 @@ button {
 
 .chat-composer__input {
   flex: 1;
+  height: 36px;
+  padding: 0 12px;
 }
 
 .chat-composer__send {
@@ -1614,8 +1631,45 @@ button {
 
 .inspect-bar__input {
   flex: 1;
-  padding: 6px 10px;
+  height: 32px;
+  padding: 0 11px;
   font-size: 0.82rem;
+}
+
+.inspect-result {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.inspect-result__body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.inspect-result__question,
+.inspect-result__answer {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.inspect-result__question {
+  color: var(--accent);
+}
+
+.inspect-result__answer {
+  color: var(--text-primary);
 }
 
 .detection-overlay {
@@ -1658,6 +1712,90 @@ button {
 
 .detection-box--selected {
   z-index: 6;
+}
+
+.detection-box--resizable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.detection-box--dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.box-handle {
+  position: absolute;
+  z-index: 8;
+  touch-action: none;
+}
+
+.box-handle--nw,
+.box-handle--ne,
+.box-handle--sw,
+.box-handle--se {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--box-color, #38bdf8);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.box-handle--nw {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+
+.box-handle--ne {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+
+.box-handle--sw {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+
+.box-handle--se {
+  bottom: -5px;
+  right: -5px;
+  cursor: nwse-resize;
+}
+
+.box-handle--n,
+.box-handle--s {
+  left: 10px;
+  right: 10px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.box-handle--n {
+  top: -4px;
+}
+
+.box-handle--s {
+  bottom: -4px;
+}
+
+.box-handle--e,
+.box-handle--w {
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.box-handle--e {
+  right: -4px;
+}
+
+.box-handle--w {
+  left: -4px;
 }
 
 .detection-box--dimmed {
@@ -1879,6 +2017,14 @@ button {
   width: 14px;
   height: 14px;
   border-width: 2px;
+}
+
+.spinner--btn {
+  width: 13px;
+  height: 13px;
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.32);
+  border-top-color: currentColor;
 }
 
 .state-card--loading {
@@ -2670,6 +2816,23 @@ button {
   color: var(--accent);
 }
 
+.event-card__prompt {
+  margin: 2px 0 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 5px 5px 0;
+  background: var(--accent-soft);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.event-card__prompt-tag {
+  font-weight: 700;
+  color: var(--accent);
+  margin-right: 3px;
+}
+
 .event-card__desc {
   margin: 0;
   font-size: 0.78rem;
@@ -2726,6 +2889,7 @@ button {
 
 .state-card__actions {
   display: flex;
+  justify-content: flex-end;
   gap: 10px;
 }
 

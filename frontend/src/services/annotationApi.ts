@@ -8,6 +8,7 @@ export interface SpeciesSightingInput {
 }
 
 export interface CreateAnnotationsBatchPayload {
+  frame_analysis_id?: string | null;
   timestamp_seconds: number;
   end_timestamp_seconds?: number | null;
   notes: string;

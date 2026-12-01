@@ -74,7 +74,11 @@ export function VideoWorkspaceView({
   const [isInspectOpen, setIsInspectOpen] = useState(false);
   const [inspectPrompt, setInspectPrompt] = useState('');
   const [isInspectingFrame, setIsInspectingFrame] = useState(false);
-  const [inspectNote, setInspectNote] = useState<string | null>(null);
+  const [inspectResult, setInspectResult] = useState<{
+    timestampLabel: string;
+    question: string | null;
+    answer: string;
+  } | null>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeletingVideo, setIsDeletingVideo] = useState(false);
@@ -145,18 +149,22 @@ export function VideoWorkspaceView({
       player.pause();
       setIsInspectingFrame(true);
       setInspectError(null);
-      setInspectNote(null);
+      setInspectResult(null);
+      const askedQuestion = prompt?.trim() || null;
       try {
-        const result = await inspectVideoFrame(video.id, timestampSeconds, prompt);
+        const result = await inspectVideoFrame(video.id, timestampSeconds, askedQuestion ?? undefined);
         onAnalysisComplete(result);
         setShowBoxes(true);
         const tsLabel = formatPreciseTimestamp(result.frame_analysis.timestamp_seconds);
-        const foundCount = result.new_annotations.length;
-        setInspectNote(
-          foundCount > 0
-            ? `Inspected ${tsLabel}: ${result.frame_analysis.summary}`
-            : `Inspected ${tsLabel}: No marine life detected.`,
-        );
+        setInspectResult({
+          timestampLabel: tsLabel,
+          question: askedQuestion,
+          answer:
+            result.frame_analysis.summary ||
+            (result.new_annotations.length > 0
+              ? 'Marine life detected on this frame.'
+              : 'No marine life detected on this frame.'),
+        });
         setInspectPrompt('');
       } catch (err) {
         setInspectError(err instanceof Error ? err.message : 'Unable to inspect frame.');
@@ -210,6 +218,19 @@ export function VideoWorkspaceView({
     player.pause();
     setSelectedAnnotationId(annotationId);
     setEditRequest({ annotationId, nonce: Date.now() });
+  };
+
+  const handleBoxResize = async (annotationId: string, bbox: BoundingBox) => {
+    setBusyBoxAnnotationId(annotationId);
+    setBoxActionError(null);
+    try {
+      const updated = await updateAnnotation(annotationId, { bbox });
+      onAnnotationsSynced([], [updated]);
+    } catch (err) {
+      setBoxActionError(err instanceof Error ? err.message : 'Unable to save bounding box.');
+    } finally {
+      setBusyBoxAnnotationId(null);
+    }
   };
 
   const visibleTrackEvents = useMemo(
@@ -295,8 +316,8 @@ export function VideoWorkspaceView({
 
           <button type="button" className="btn btn--secondary btn--sm" onClick={onUploadAnother}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-              <path d="M12 16V4m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" strokeLinecap="round" />
+              <path d="M12 15V3m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M4 16v1.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V16" strokeLinecap="round" />
             </svg>
             <span>Upload Clip</span>
           </button>
@@ -356,6 +377,7 @@ export function VideoWorkspaceView({
                     onVerifyAnnotation={(id) => void handleBoxStatusUpdate(id, 'verified')}
                     onEditAnnotation={handleBoxEdit}
                     onDismissAnnotation={(id) => void handleBoxStatusUpdate(id, 'false_positive')}
+                    onUpdateAnnotationBox={(id, bbox) => void handleBoxResize(id, bbox)}
                   />
                 ) : null}
                 {player.isMediaReady && boxDrawSession ? (
@@ -478,14 +500,29 @@ export function VideoWorkspaceView({
               />
             ) : null}
 
-            {inspectNote ? (
-              <div className="scan-bar__note">
-                <span className="scan-bar__note-text">{inspectNote}</span>
+            {inspectResult ? (
+              <div className="inspect-result" role="status">
+                <div className="inspect-result__body">
+                  {inspectResult.question ? (
+                    <p className="inspect-result__question">
+                      <span className="timestamp-chip">{inspectResult.timestampLabel}</span>
+                      <span>
+                        <strong>Q:</strong> {inspectResult.question}
+                      </span>
+                    </p>
+                  ) : null}
+                  <p className="inspect-result__answer">
+                    {!inspectResult.question ? (
+                      <span className="timestamp-chip">{inspectResult.timestampLabel}</span>
+                    ) : null}
+                    <span>{inspectResult.answer}</span>
+                  </p>
+                </div>
                 <button
                   type="button"
                   className="scan-bar__note-close"
-                  onClick={() => setInspectNote(null)}
-                  aria-label="Dismiss inspection note"
+                  onClick={() => setInspectResult(null)}
+                  aria-label="Dismiss inspection result"
                 >
                   ×
                 </button>

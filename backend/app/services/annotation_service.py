@@ -29,10 +29,12 @@ class AnnotationService:
         count: int,
         notes: str,
         bbox: tuple[float, float, float, float] | None = None,
+        frame_analysis_id: UUID | None = None,
     ) -> AnnotationRecord:
         self._ensure_video_exists(video_id)
         record = self._build_biologist_record(
             video_id=video_id,
+            frame_analysis_id=frame_analysis_id,
             timestamp_seconds=timestamp_seconds,
             end_timestamp_seconds=end_timestamp_seconds,
             species_label=species_label,
@@ -51,12 +53,14 @@ class AnnotationService:
         end_timestamp_seconds: float | None,
         notes: str,
         sightings: list[tuple[str, int, tuple[float, float, float, float] | None]],
+        frame_analysis_id: UUID | None = None,
     ) -> list[AnnotationRecord]:
         self._ensure_video_exists(video_id)
         now = datetime.now(UTC)
         records = [
             self._build_biologist_record(
                 video_id=video_id,
+                frame_analysis_id=frame_analysis_id,
                 timestamp_seconds=timestamp_seconds,
                 end_timestamp_seconds=end_timestamp_seconds,
                 species_label=species_label,
@@ -155,6 +159,7 @@ class AnnotationService:
     def _build_biologist_record(
         *,
         video_id: UUID,
+        frame_analysis_id: UUID | None,
         timestamp_seconds: float,
         end_timestamp_seconds: float | None,
         species_label: str,
@@ -172,7 +177,7 @@ class AnnotationService:
         return AnnotationRecord(
             id=uuid4(),
             video_id=video_id,
-            frame_analysis_id=None,
+            frame_analysis_id=frame_analysis_id,
             timestamp_seconds=start,
             end_timestamp_seconds=end,
             species_label=species_label.strip(),

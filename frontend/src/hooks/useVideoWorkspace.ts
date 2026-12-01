@@ -87,7 +87,10 @@ export function useVideoWorkspace(videoId: string | null) {
       if (!prev || prev.video.id !== result.video.id) return prev;
       return {
         ...prev,
-        video: result.video,
+        video: {
+          ...result.video,
+          video_url: prev.video.video_url || result.video.video_url,
+        },
         frame_analyses: result.frame_analyses,
         annotations: result.annotations,
       };

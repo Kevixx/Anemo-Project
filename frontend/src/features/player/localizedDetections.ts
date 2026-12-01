@@ -8,6 +8,52 @@ import type {
 
 export const BOX_PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#fb7185'] as const;
 
+export type BoxDragHandle = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+const MIN_BOX_SIZE = 0.025;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function applyBoxDrag(
+  startBox: BoundingBox,
+  handle: BoxDragHandle,
+  dx: number,
+  dy: number,
+): BoundingBox {
+  let [x1, y1, x2, y2] = startBox;
+
+  if (handle === 'move') {
+    const width = x2 - x1;
+    const height = y2 - y1;
+    x1 = clamp(x1 + dx, 0, 1 - width);
+    y1 = clamp(y1 + dy, 0, 1 - height);
+    x2 = x1 + width;
+    y2 = y1 + height;
+  } else {
+    if (handle.includes('w')) {
+      x1 = clamp(x1 + dx, 0, x2 - MIN_BOX_SIZE);
+    }
+    if (handle.includes('e')) {
+      x2 = clamp(x2 + dx, x1 + MIN_BOX_SIZE, 1);
+    }
+    if (handle.includes('n')) {
+      y1 = clamp(y1 + dy, 0, y2 - MIN_BOX_SIZE);
+    }
+    if (handle.includes('s')) {
+      y2 = clamp(y2 + dy, y1 + MIN_BOX_SIZE, 1);
+    }
+  }
+
+  return [
+    Number(x1.toFixed(4)),
+    Number(y1.toFixed(4)),
+    Number(x2.toFixed(4)),
+    Number(y2.toFixed(4)),
+  ];
+}
+
 function parseValidBbox(raw: unknown): BoundingBox | null {
   if (!Array.isArray(raw) || raw.length !== 4) return null;
   const nums = raw.map((value) => Number(value));
@@ -65,19 +111,26 @@ export interface ActiveLinkedFrame {
   detections: LinkedDetection[];
 }
 
+function belongsToFrame(ann: Annotation, frame: FrameAnalysis): boolean {
+  if (ann.frame_analysis_id !== null) {
+    return ann.frame_analysis_id === frame.id;
+  }
+  return (
+    ann.end_timestamp_seconds === null &&
+    Math.abs(ann.timestamp_seconds - frame.timestamp_seconds) <= 0.05
+  );
+}
+
 export function buildLinkedFrameDetections(
   frame: FrameAnalysis,
   annotations: Annotation[],
 ): LinkedDetection[] {
   const rawDetections = extractFrameDetections(frame);
-  if (rawDetections.length === 0) return [];
+  const frameAnnotations = annotations.filter((ann) => belongsToFrame(ann, frame));
 
-  const frameAnnotations = annotations.filter(
-    (ann) =>
-      ann.frame_analysis_id === frame.id ||
-      (ann.frame_analysis_id === null &&
-        Math.abs(ann.timestamp_seconds - frame.timestamp_seconds) <= 0.15),
-  );
+  if (rawDetections.length === 0 && frameAnnotations.length === 0) {
+    return [];
+  }
 
   // If the frame originally produced detections but the biologist deleted or dismissed all of them,
   // hide stale boxes unless there are no annotations on the clip at all (e.g., raw preview).
@@ -120,8 +173,6 @@ export function buildLinkedFrameDetections(
     }
     const candidates = activeByLabel.get(key);
     if (candidates && candidates.length > 0) {
-      // If multiple unmerged annotations share the same label, distribute across them;
-      // otherwise all boxes of that species link to the single merged annotation.
       const unused = candidates.find((c) => !matchedAnnotationIds.has(c.id));
       const chosen = unused ?? candidates[0];
       matchedAnnotationIds.add(chosen.id);
@@ -130,10 +181,15 @@ export function buildLinkedFrameDetections(
     return null;
   });
 
-  const unmatchedActive = activePool.filter((ann) => !matchedAnnotationIds.has(ann.id));
+  // Only fall back to unmatched AI-sourced annotations (not newly biologist-added ones with their own bbox)
+  const unmatchedAiPool = activePool.filter(
+    (ann) => !matchedAnnotationIds.has(ann.id) && ann.source !== 'biologist',
+  );
   let fallbackCursor = 0;
 
   const linked: LinkedDetection[] = [];
+  const emittedManualOverrideIds = new Set<string>();
+
   rawDetections.forEach((det, index) => {
     const key = det.species_label.trim().toLowerCase();
     if (dismissedLabels.has(key) && !activeByLabel.has(key)) {
@@ -142,11 +198,11 @@ export function buildLinkedFrameDetections(
 
     let matched = directMatches[index];
     if (!matched && frameAnnotations.length > 0) {
-      if (fallbackCursor < unmatchedActive.length) {
-        matched = unmatchedActive[fallbackCursor];
+      if (fallbackCursor < unmatchedAiPool.length) {
+        matched = unmatchedAiPool[fallbackCursor];
         fallbackCursor += 1;
+        matchedAnnotationIds.add(matched.id);
       } else {
-        // Biologist explicitly removed this species chip from the frame
         return;
       }
     }
@@ -154,6 +210,28 @@ export function buildLinkedFrameDetections(
     const colorKey = matched ? matched.id : `raw:${key}`;
     const color = getColor(colorKey);
     const label = matched ? matched.species_label : det.species_label;
+
+    // If the biologist explicitly edited/redrew the border on this annotation, emit one edited box
+    const manualOverrideBbox = matched ? parseValidBbox(matched.bbox) : null;
+    if (matched && manualOverrideBbox) {
+      if (emittedManualOverrideIds.has(matched.id)) {
+        return;
+      }
+      emittedManualOverrideIds.add(matched.id);
+      linked.push({
+        boxId: `ann:${matched.id}`,
+        frameId: frame.id,
+        annotationId: matched.id,
+        speciesLabel: label,
+        count: matched.count,
+        notes: matched.notes,
+        status: matched.status,
+        bbox: manualOverrideBbox,
+        color,
+      });
+      return;
+    }
+
     const linkedBoxCount = matched
       ? rawDetections.filter((_d, i) => directMatches[i]?.id === matched?.id).length
       : 0;
@@ -171,6 +249,27 @@ export function buildLinkedFrameDetections(
       color,
     });
   });
+
+  // Also include any biologist-added (or direct-bbox) annotations belonging to this exact frame
+  // so they share the exact same frame visibility window (zero timing delay vs AI boxes).
+  for (const ann of activePool) {
+    if (emittedManualOverrideIds.has(ann.id)) continue;
+    const bbox = parseValidBbox(ann.bbox);
+    if (!bbox) continue;
+    // Skip if already emitted from AI raw detections without a manual bbox override
+    if (linked.some((item) => item.annotationId === ann.id)) continue;
+    linked.push({
+      boxId: `ann:${ann.id}`,
+      frameId: frame.id,
+      annotationId: ann.id,
+      speciesLabel: ann.species_label,
+      count: ann.count,
+      notes: ann.notes,
+      status: ann.status,
+      bbox,
+      color: getColor(ann.id),
+    });
+  }
 
   return linked;
 }
@@ -231,13 +330,20 @@ export function findActiveLinkedDetections(
     currentTime,
     maxDistanceSeconds,
   );
-  const directManualBoxes: LinkedDetection[] = [];
-  const overriddenAnnotationIds = new Set<string>();
+  const frameBoxes = activeFrame?.detections ?? [];
 
+  // Standalone manual annotations (segment ranges or single moments not attached to any scanned frame)
+  const standaloneBoxes: LinkedDetection[] = [];
   for (const ann of annotations) {
     if (ann.status === 'false_positive') continue;
     const bbox = parseValidBbox(ann.bbox);
     if (!bbox) continue;
+
+    // Frame-attached annotations are rendered exclusively inside activeFrame.detections
+    // so all boxes on a scanned frame toggle on/off in exact lockstep with zero timing drift.
+    if (frameAnalyses.some((frame) => belongsToFrame(ann, frame))) {
+      continue;
+    }
 
     const inRange =
       ann.end_timestamp_seconds !== null && ann.end_timestamp_seconds > ann.timestamp_seconds
@@ -246,10 +352,9 @@ export function findActiveLinkedDetections(
         : Math.abs(ann.timestamp_seconds - currentTime) <= maxDistanceSeconds;
     if (!inRange) continue;
 
-    overriddenAnnotationIds.add(ann.id);
-    directManualBoxes.push({
+    standaloneBoxes.push({
       boxId: `ann:${ann.id}`,
-      frameId: ann.frame_analysis_id ?? `manual:${ann.id}`,
+      frameId: `manual:${ann.id}`,
       annotationId: ann.id,
       speciesLabel: ann.species_label,
       count: ann.count,
@@ -260,9 +365,5 @@ export function findActiveLinkedDetections(
     });
   }
 
-  const frameBoxes = (activeFrame?.detections ?? []).filter(
-    (item) => !item.annotationId || !overriddenAnnotationIds.has(item.annotationId),
-  );
-
-  return [...frameBoxes, ...directManualBoxes];
+  return [...frameBoxes, ...standaloneBoxes];
 }

@@ -1,8 +1,9 @@
-import type { CSSProperties } from 'react';
+import { useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 
-import type { LocalizedDetection } from '../../types/domain';
-import { BOX_PALETTE } from './localizedDetections';
-import type { LinkedDetection } from './localizedDetections';
+import type { BoundingBox, LocalizedDetection } from '../../types/domain';
+import { applyBoxDrag, BOX_PALETTE } from './localizedDetections';
+import type { BoxDragHandle, LinkedDetection } from './localizedDetections';
 
 interface DetectionOverlayProps {
   detections?: LinkedDetection[];
@@ -16,7 +17,21 @@ interface DetectionOverlayProps {
   onVerifyAnnotation?: (annotationId: string) => void;
   onEditAnnotation?: (annotationId: string) => void;
   onDismissAnnotation?: (annotationId: string) => void;
+  onUpdateAnnotationBox?: (annotationId: string, bbox: BoundingBox) => void;
 }
+
+interface ActiveBoxDrag {
+  boxId: string;
+  annotationId: string;
+  handle: BoxDragHandle;
+  startClientX: number;
+  startClientY: number;
+  startBox: BoundingBox;
+  currentBox: BoundingBox;
+  moved: boolean;
+}
+
+const RESIZE_HANDLES: BoxDragHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
 export function DetectionOverlay({
   detections,
@@ -30,7 +45,12 @@ export function DetectionOverlay({
   onVerifyAnnotation,
   onEditAnnotation,
   onDismissAnnotation,
+  onUpdateAnnotationBox,
 }: DetectionOverlayProps) {
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const [drag, setDrag] = useState<ActiveBoxDrag | null>(null);
+  const suppressNextClickRef = useRef(false);
+
   const items: LinkedDetection[] =
     detections ??
     (rawDetections ?? []).map((det, idx) => ({
@@ -51,13 +71,64 @@ export function DetectionOverlay({
   const focusId = hoveredAnnotationId ?? selectedAnnotationId;
   const shownToolbarFor = new Set<string>();
 
+  const startDrag = (
+    event: ReactPointerEvent<HTMLElement>,
+    item: LinkedDetection,
+    handle: BoxDragHandle,
+  ) => {
+    if (!item.annotationId || !onUpdateAnnotationBox) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDrag({
+      boxId: item.boxId,
+      annotationId: item.annotationId,
+      handle,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startBox: item.bbox,
+      currentBox: item.bbox,
+      moved: false,
+    });
+  };
+
+  const handleDragMove = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!drag) return;
+    event.stopPropagation();
+    const rect = overlayRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+    const pixelDelta = Math.hypot(
+      event.clientX - drag.startClientX,
+      event.clientY - drag.startClientY,
+    );
+    if (!drag.moved && pixelDelta < 3) return;
+
+    const dx = (event.clientX - drag.startClientX) / rect.width;
+    const dy = (event.clientY - drag.startClientY) / rect.height;
+    const nextBox = applyBoxDrag(drag.startBox, drag.handle, dx, dy);
+    setDrag((prev) => (prev ? { ...prev, currentBox: nextBox, moved: true } : null));
+  };
+
+  const finishDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!drag) return;
+    event.stopPropagation();
+    const completed = drag;
+    setDrag(null);
+    if (completed.moved) {
+      suppressNextClickRef.current = true;
+      onUpdateAnnotationBox?.(completed.annotationId, completed.currentBox);
+    }
+  };
+
   return (
     <div
+      ref={overlayRef}
       className={`detection-overlay ${compact ? 'detection-overlay--compact' : ''}`}
       aria-hidden={!interactive}
     >
       {items.map((item) => {
-        const [x1, y1, x2, y2] = item.bbox;
+        const isDraggingThis = drag?.boxId === item.boxId;
+        const [x1, y1, x2, y2] = isDraggingThis ? drag.currentBox : item.bbox;
         const isMatchedFocus =
           Boolean(focusId) && item.annotationId !== null && item.annotationId === focusId;
         const isDimmed = Boolean(focusId) && !isMatchedFocus;
@@ -75,6 +146,8 @@ export function DetectionOverlay({
           shownToolbarFor.add(item.annotationId);
         }
 
+        const canEditBorders =
+          interactive && isSelected && item.annotationId !== null && Boolean(onUpdateAnnotationBox);
         const labelInside = y1 < 0.13;
         const alignRight = x1 > 0.68;
         const isBusy = item.annotationId !== null && busyAnnotationId === item.annotationId;
@@ -98,6 +171,8 @@ export function DetectionOverlay({
             className={[
               'detection-box',
               interactive ? 'detection-box--interactive' : '',
+              canEditBorders ? 'detection-box--resizable' : '',
+              isDraggingThis ? 'detection-box--dragging' : '',
               isMatchedFocus ? 'detection-box--active' : '',
               isSelected ? 'detection-box--selected' : '',
               isDimmed ? 'detection-box--dimmed' : '',
@@ -107,15 +182,24 @@ export function DetectionOverlay({
               .join(' ')}
             style={style}
             onMouseEnter={
-              interactive && item.annotationId
+              interactive && item.annotationId && !drag
                 ? () => onHoverAnnotation?.(item.annotationId)
                 : undefined
             }
-            onMouseLeave={interactive ? () => onHoverAnnotation?.(null) : undefined}
+            onMouseLeave={interactive && !drag ? () => onHoverAnnotation?.(null) : undefined}
+            onPointerDown={
+              canEditBorders ? (event) => startDrag(event, item, 'move') : undefined
+            }
+            onPointerMove={isDraggingThis ? handleDragMove : undefined}
+            onPointerUp={isDraggingThis ? finishDrag : undefined}
             onClick={
               interactive
                 ? (event) => {
                     event.stopPropagation();
+                    if (suppressNextClickRef.current) {
+                      suppressNextClickRef.current = false;
+                      return;
+                    }
                     if (!item.annotationId) return;
                     onSelectAnnotation?.(
                       selectedAnnotationId === item.annotationId ? null : item.annotationId,
@@ -138,6 +222,20 @@ export function DetectionOverlay({
                 : undefined
             }
           >
+            {canEditBorders
+              ? RESIZE_HANDLES.map((handle) => (
+                  <span
+                    key={handle}
+                    className={`box-handle box-handle--${handle}`}
+                    title="Drag to adjust border"
+                    onPointerDown={(event) => startDrag(event, item, handle)}
+                    onPointerMove={isDraggingThis ? handleDragMove : undefined}
+                    onPointerUp={isDraggingThis ? finishDrag : undefined}
+                    onClick={(event) => event.stopPropagation()}
+                  />
+                ))
+              : null}
+
             {!compact ? (
               <div
                 className={[
@@ -147,6 +245,7 @@ export function DetectionOverlay({
                 ]
                   .filter(Boolean)
                   .join(' ')}
+                onPointerDown={(event) => event.stopPropagation()}
               >
                 <span className="detection-box__label">
                   {item.status === 'verified' ? (

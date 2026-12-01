@@ -131,43 +131,6 @@ export function PlayerControls({
           </button>
         </div>
 
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onToggleMute}
-          aria-label={isMuted ? "Unmute" : "Mute"}
-          title={isMuted ? "Unmute" : "Mute"}
-        >
-          {isMuted ? (
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
-              <path d="m22 9-6 6m0-6 6 6" strokeLinecap="round" />
-            </svg>
-          ) : (
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
-              <path
-                d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
-        </button>
-
         {hasLocalizedBoxes ? (
           <button
             type="button"
@@ -248,6 +211,43 @@ export function PlayerControls({
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onToggleMute}
+          aria-label={isMuted ? "Unmute" : "Mute"}
+          title={isMuted ? "Unmute" : "Mute"}
+        >
+          {isMuted ? (
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
+              <path d="m22 9-6 6m0-6 6 6" strokeLinecap="round" />
+            </svg>
+          ) : (
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" strokeLinejoin="round" />
+              <path
+                d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"
+                strokeLinecap="round"
+              />
+            </svg>
+          )}
+        </button>
       </div>
     </div>
   );

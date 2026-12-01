@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
@@ -28,6 +28,8 @@ interface MarkerFormProps {
   currentTime: number;
   duration: number;
   editingEvent: TimelineEvent | null;
+  focusAnnotationId: string | null;
+  focusNonce: number;
   drawingRowKey: number | null;
   isInspectingFrame: boolean;
   onInspectCurrentTime: (timestampSeconds: number) => Promise<void>;
@@ -62,6 +64,8 @@ export function MarkerForm({
   currentTime,
   duration,
   editingEvent,
+  focusAnnotationId,
+  focusNonce,
   drawingRowKey,
   isInspectingFrame,
   onInspectCurrentTime,
@@ -96,6 +100,23 @@ export function MarkerForm({
   );
   const [notes, setNotes] = useState<string>(() => editingEvent?.subtitle ?? '');
   const [isSaving, setIsSaving] = useState(false);
+  const speciesInputRefs = useRef<Map<number, HTMLInputElement>>(new Map());
+
+  useEffect(() => {
+    const targetRow =
+      (focusAnnotationId
+        ? drafts.find((row) => row.annotationId === focusAnnotationId)
+        : undefined) ?? drafts[0];
+    if (!targetRow) return;
+    const input = speciesInputRefs.current.get(targetRow.key);
+    if (!input) return;
+    input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    input.focus();
+    if (focusAnnotationId) {
+      input.select();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusAnnotationId, focusNonce]);
 
   useEffect(() => {
     if (markerMode !== 'segment') {
@@ -226,6 +247,7 @@ export function MarkerForm({
         ),
         newToCreate.length > 0
           ? createAnnotationsBatch(videoId, {
+              frame_analysis_id: endSec === null ? editingEvent.frameAnalysisId : null,
               timestamp_seconds: startSec,
               end_timestamp_seconds: endSec,
               notes: trimmedNotes,
@@ -380,6 +402,13 @@ export function MarkerForm({
             <div key={row.key} className="marker-form__species-block">
               <div className="marker-form__species-row">
                 <input
+                  ref={(node) => {
+                    if (node) {
+                      speciesInputRefs.current.set(row.key, node);
+                    } else {
+                      speciesInputRefs.current.delete(row.key);
+                    }
+                  }}
                   type="text"
                   className="form-input"
                   placeholder={index === 0 ? 'e.g. Octopus' : 'e.g. Sea Bream'}
@@ -388,7 +417,6 @@ export function MarkerForm({
                     updateSpeciesRow(row.key, { speciesLabel: event.target.value })
                   }
                   disabled={isSaving}
-                  autoFocus={index === 0}
                   required={index === 0}
                 />
                 <div className="count-stepper">

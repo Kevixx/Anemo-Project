@@ -26,6 +26,8 @@ export interface FrameTraceOutput {
   latency_ms?: number;
   scan_pass?: number;
   offset_seconds?: number;
+  inspection_mode?: string;
+  custom_prompt?: string;
   prompt?: string;
   raw_response?: string;
   parsed?: Record<string, unknown>;
