@@ -1,0 +1,52 @@
+sequenceDiagram
+    autonumber
+    actor User as Marine Biologist
+    participant UI as React Frontend (Vercel)
+    participant API as FastAPI Backend (Railway)
+    participant Prober as FfprobeDurationProber
+    participant Storage as Supabase Object Storage
+    participant DB as Supabase PostgreSQL
+
+    User->>UI: Drag & drop or select video clip (.mp4 / .mov / .webm)
+    UI->>UI: validateVideoFile() (format, MIME, <= 50 MB)
+
+    alt Client validation fails
+        UI-->>User: Show AlertBanner with validation error
+    else Valid video file
+        UI->>API: POST /videos (multipart/form-data via XHR)
+        loop While uploading bytes
+            UI-->>User: Update ProgressBar (0% -> 100%)
+        end
+
+        API->>API: Read bounded stream (<= 50 MB) & validate metadata
+
+        alt Server validation fails
+            API-->>UI: 400 / 413 JSON { detail, code }
+            UI-->>User: Display error banner & reset progress
+        else Valid upload
+            API->>Prober: probe_duration_seconds(content, ext)
+            Prober-->>API: duration_seconds (or null)
+
+            API->>Storage: POST /storage/v1/object/{bucket}/{video_id}{ext}
+            alt Storage upload fails
+                Storage-->>API: HTTP 4xx / 5xx or timeout
+                API-->>UI: 502 JSON { detail, code: "storage_error" }
+                UI-->>User: Display storage error banner
+            else Storage upload succeeds
+                Storage-->>API: Public video_url
+                API->>DB: INSERT INTO videos (id, filename, video_url, duration_seconds, status, created_at)
+                DB-->>API: Saved VideoRecord
+                API-->>UI: 201 Created (VideoResponse)
+
+                UI->>UI: Add clip to sidebar & pushState(/videos/{id})
+                UI->>API: GET /videos/{id}
+                API->>DB: SELECT * FROM videos WHERE id = {id}
+                DB-->>API: VideoRecord
+                API-->>UI: 200 OK (VideoWorkspaceResponse)
+
+                UI->>Storage: Stream video_url in HTML5 video player
+                Storage-->>UI: Video media stream
+                UI-->>User: Open clip in Analysis Workspace
+            end
+        end
+    end

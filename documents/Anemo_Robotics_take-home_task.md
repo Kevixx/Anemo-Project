@@ -59,7 +59,7 @@ The clips are for this challenge only. Please don't publish them or put them in 
 
 We expect it to take **about 2 to 3 hours**. If you get carried away and want to spend more, that's up to you, but it is not expected.
 
-Please send everything **at least 24 hours before your follow-up call**, by replying to our email. The call will be on Tuesday 1 or Wednesday 2 December.
+Please send everything **at least 24 hours before your follow-up call** (Deadline: Tuesday 10:00), by replying to our email. The call will be on Thursday, 3 December at 10:00.
 
 ## What we look at, and the follow-up call
 

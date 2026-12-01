@@ -1,0 +1,57 @@
+export type VideoStatus = 'uploaded' | 'processing' | 'ready' | 'failed';
+export type AnnotationStatus = 'predicted' | 'verified' | 'false_positive';
+export type AnnotationSource = 'auto_scan' | 'frame_inspect' | 'biologist';
+export type ChatRole = 'user' | 'assistant';
+
+export interface Video {
+  id: string;
+  filename: string;
+  video_url: string;
+  duration_seconds: number | null;
+  status: VideoStatus;
+  created_at: string;
+}
+
+export interface FrameAnalysis {
+  id: string;
+  video_id: string;
+  timestamp_seconds: number;
+  thumbnail_url: string | null;
+  has_marine_life: boolean;
+  summary: string;
+  created_at: string;
+}
+
+export interface Annotation {
+  id: string;
+  video_id: string;
+  frame_analysis_id: string | null;
+  timestamp_seconds: number;
+  species_label: string;
+  count: number;
+  notes: string;
+  status: AnnotationStatus;
+  source: AnnotationSource;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  video_id: string;
+  role: ChatRole;
+  content: string;
+  cited_timestamps: number[];
+  created_at: string;
+}
+
+export interface VideoWorkspace {
+  video: Video;
+  frame_analyses: FrameAnalysis[];
+  annotations: Annotation[];
+  chat_messages: ChatMessage[];
+}
+
+export interface ApiErrorPayload {
+  detail?: string;
+  code?: string;
+}

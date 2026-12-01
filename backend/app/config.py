@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT_DIR = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(REPO_ROOT_DIR / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "AnemoHub API"
+    database_url: str = f"sqlite:///{BACKEND_DIR / 'anemohub_dev.db'}"
+    storage_backend: Literal["supabase", "local"] = "local"
+
+    supabase_url: str = ""
+    supabase_service_key: str = ""
+    supabase_bucket: str = "videos"
+
+    public_api_base_url: str = "http://localhost:8000"
+    local_upload_dir: Path = Field(default=BACKEND_DIR / "uploads")
+
+    allowed_origins: str = "http://localhost:5173"
+    max_upload_size_mb: int = 50
+    storage_timeout_seconds: float = 60.0
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+
+    @property
+    def effective_storage_backend(self) -> Literal["supabase", "local"]:
+        if self.storage_backend == "supabase":
+            return "supabase"
+        if self.supabase_url and self.supabase_service_key:
+            return "supabase"
+        return "local"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

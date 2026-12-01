@@ -1,6 +1,6 @@
 # User Stories — AnemoHub Underwater Video Analysis App
 
-> Based on [Anemo_Robotics_take-home_task.md](./Anemo_Robotics_take-home_task.md) and [Deployment_approche.md](./Deployment_approche.md)  
+> Based on [Anemo_Robotics_take-home_task.md](./Anemo_Robotics_take-home_task.md) and [Deployment_Approach.md](./Deployment_Approach.md)  
 > **Target Stack:** React (Vercel) · Python FastAPI (Railway) · Featherless.ai (ML Inference) · Supabase (PostgreSQL + Object Storage)
 
 ---

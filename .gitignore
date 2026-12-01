@@ -1,3 +1,26 @@
-# .gitignore
-.env
-Anemo take-home task – videos-20261129T131303Z-1-001
+# Secrets
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Confidential sample videos & local dev uploads
+clips/
+*.mp4
+*.mov
+*.webm
+*.avi
+backend/uploads/
+*.db
+*.sqlite3
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node / Vite
+node_modules/
+frontend/dist/
+.vite/
