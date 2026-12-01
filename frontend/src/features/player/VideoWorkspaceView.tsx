@@ -15,6 +15,7 @@ import type {
 } from '../../types/domain';
 import { VideoChatPanel } from '../chat/VideoChatPanel';
 import { EventTimelinePanel } from '../findings/EventTimelinePanel';
+import { ExportMenu } from '../findings/ExportMenu';
 import { ScanControlBar } from '../findings/ScanControlBar';
 import { BoxDrawLayer } from './BoxDrawLayer';
 import { DetectionOverlay } from './DetectionOverlay';
@@ -396,6 +397,8 @@ export function VideoWorkspaceView({
               <span>Delete Clip</span>
             </button>
           )}
+
+          <ExportMenu workspace={workspace} />
 
           <button type="button" className="btn btn--secondary btn--sm" onClick={onUploadAnother}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">

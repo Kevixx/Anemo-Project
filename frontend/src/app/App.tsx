@@ -113,15 +113,13 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
             <span className="brand__dot" aria-hidden="true" />
             <span className="brand__name">AnemoHub</span>
           </div>
-          {!isSidebarOpen ? (
-            <button type="button" className="btn btn--primary btn--sm" onClick={handleUploadAction}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M12 16V4m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" strokeLinecap="round" />
-              </svg>
-              <span>Upload</span>
-            </button>
-          ) : null}
+          <button type="button" className="btn btn--primary btn--sm" onClick={handleUploadAction}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M12 16V4m0 0-4 4m4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" strokeLinecap="round" />
+            </svg>
+            <span>Upload</span>
+          </button>
         </div>
 
         {isSidebarOpen ? (

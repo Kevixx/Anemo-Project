@@ -1,0 +1,56 @@
+sequenceDiagram
+    autonumber
+    actor Biologist as Marine Biologist
+    participant UI as React Workspace
+    participant API as FastAPI Services
+    participant FFmpeg as FfmpegFrameSampler
+    participant Vision as Featherless Vision (Gemma-4-26B)
+    participant Chat as Featherless Chat (Llama-3.3-70B)
+    participant DB as Supabase PostgreSQL
+
+    rect rgb(16, 42, 60)
+        Note over Biologist,DB: 1. Progressive "Skip Empty Water" Scan (POST /videos/{id}/analyze)
+        Biologist->>UI: Choose step (1s / 2s / 3s) & click "Scan Deeper"
+        UI->>API: POST /videos/{id}/analyze { interval_seconds, max_frames }
+        API->>DB: Load existing FrameAnalysis timestamps
+        API->>API: Compute dyadic midpoint offset & widest unscanned gaps
+        API->>FFmpeg: sample_frames(768px JPEG, exclude existing timestamps)
+        FFmpeg-->>API: SampledFrame[1..K]
+
+        par Concurrent Vision Inference (Semaphore=3)
+            API->>Vision: JPEG + strict JSON prompt (species, count, 0-1000 bbox)
+            Vision-->>API: JSON detections + empty-water flag + summary
+        end
+
+        API->>API: Parse & normalize bboxes (0..1) + aggregate same species per frame
+        API->>DB: Save FrameAnalysis rows (with AI Trace) + predicted Annotations
+        API-->>UI: Updated workspace snapshot (video_url preserved -> no playback jump)
+        UI-->>Biologist: Render timeline markers, AI Trace & numbered bounding boxes
+    end
+
+    rect rgb(22, 48, 56)
+        Note over Biologist,DB: 2. Targeted Single-Frame Inspect (POST /videos/{id}/inspect-frame)
+        Biologist->>UI: Pause at exact second, type optional question ("Crab or rock?"), click Scan Frame
+        UI->>API: POST /videos/{id}/inspect-frame { timestamp_seconds, prompt }
+        API->>FFmpeg: extract_single_frame(timestamp_seconds, 960px JPEG)
+        FFmpeg-->>API: Single high-clarity JPEG
+        API->>Vision: JPEG + custom biologist question
+        Vision-->>API: Targeted answer + localized detections
+        API->>DB: Persist FrameAnalysis (custom_prompt) + frame_inspect Annotations
+        API-->>UI: Updated workspace snapshot
+        UI-->>Biologist: Stay at exact timestamp, show Q&A answer + interactive boxes
+    end
+
+    rect rgb(24, 38, 62)
+        Note over Biologist,DB: 3. Grounded "Ask the Video" Q&A (POST /videos/{id}/chat)
+        Biologist->>UI: Click starter prompt or ask custom question
+        UI->>API: POST /videos/{id}/chat { question }
+        API->>DB: Load FrameAnalyses + Annotations + recent ChatMessages
+        API->>API: Build chronological timeline context (prioritizing Verified annotations)
+        API->>Chat: System prompt + timeline context + question
+        Chat-->>API: Answer with [MM:SS] citations
+        API->>API: Extract & bounds-check cited_timestamps
+        API->>DB: Persist user + assistant ChatMessage rows
+        API-->>UI: Assistant message + cited_timestamps
+        UI-->>Biologist: Render clickable [MM:SS] links & jump chips -> seek & scroll timeline
+    end

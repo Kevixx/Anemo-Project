@@ -1,4 +1,4 @@
-s# User Stories — AnemoHub Underwater Video Analysis App
+# User Stories — AnemoHub Underwater Video Analysis App
 
 > Based on [Anemo_Robotics_take-home_task.md](./Anemo_Robotics_take-home_task.md) and [Deployment_Approach.md](./Deployment_Approach.md)  
 > **Target Stack:** React (Vercel) · Python FastAPI (Railway) · Featherless.ai (ML Inference) · Supabase (Auth + PostgreSQL + Private Object Storage)
@@ -30,10 +30,10 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 **so that** I can immediately start analysing my own footage online.
 
 **Acceptance Criteria:**
-- [x] Supports common video formats (e.g., `.mp4`, `.mov`, `.webm`) within the storage limit (up to 50 MB on Supabase free tier).
-- [x] Displays upload progress and clear validation/error messages if the file is unsupported or too large.
-- [x] Uploads the file to Supabase Storage and creates a corresponding video record (`id`, `filename`, `video_url`, `created_at`) in PostgreSQL.
-- [x] Automatically opens the newly uploaded video in the analysis workspace once upload completes.
+- [x] Supports common video formats (`.mp4`, `.mov`, `.webm`) up to 50 MB directly, and automatically splits larger clips (50–500 MB) via `ffmpeg` into grouped playable parts uploaded in parallel and committed atomically.
+- [x] Displays live upload progress, an animated server-processing state during splitting/storage transfer, clear 50 MB / 500 MB limit guidance, and validation/error messages if a file is unsupported or too large.
+- [x] Uploads files to Supabase Private Storage and creates corresponding video records (`id`, `filename`, `video_url`, `group_id`, `part_number`, `total_parts`, `created_at`) in PostgreSQL.
+- [x] Automatically opens the newly uploaded video (or Part 1 of a split clip) in the analysis workspace once upload completes.
 
 ### US-1.2 — Play and Scrub Video with Event Markers `P0` ✅
 **As a** Marine Biologist,  
@@ -41,9 +41,9 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 **so that** I can visually verify species sightings without manually scrubbing through empty water.
 
 **Acceptance Criteria:**
-- [x] HTML5 video player loads the stored `video_url` with play/pause, scrub bar, and current timestamp display.
-- [x] Clicking any detected event, keyframe card, or timestamp citation seeks the video player to that exact second.
-- [x] Active/interesting moments are visually highlighted on or alongside the timeline. *(Also supports multi-species sightings, segment ranges `start → end`, editing, and deletion.)*
+- [x] HTML5 video player loads the stored signed `video_url` with play/pause, `-2s / +2s` stepping, playback speed (`0.5x–2x`), mute, scrub bar, and click-to-type exact timestamp navigation.
+- [x] Clicking any detected event, timeline segment/marker, keyframe card, or chat timestamp citation seeks the video player to that exact second and smoothly scrolls the matching card into view in the Event Markers panel.
+- [x] Active/interesting moments are visually highlighted on the timeline with overlapping-segment click support, multi-species sightings, segment ranges (`start → end`), inline editing, and deletion.
 
 ### US-1.3 — Browse Previously Uploaded Videos `P1` ✅
 **As a** Marine Biologist,  
@@ -51,8 +51,8 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 **so that** I can revisit earlier analyses (e.g., Harbour vs. Open Water vs. Wind Farm clips).
 
 **Acceptance Criteria:**
-- [x] Sidebar or header lists saved videos fetched from `GET /videos`. *(Includes collapsible toggle, loading indicators, and clip deletion.)*
-- [x] Selecting a video loads its player, saved ML findings, and annotations via `GET /videos/{id}`.
+- [x] Sidebar lists saved videos fetched from `GET /videos`, grouping multi-part clips cleanly (and automatically unwrapping back into a single clip card if only 1 part remains), with collapsible toggle, part switcher in the workspace header, context-aware Upload button, loading indicators, and inline icon-confirmed clip deletion.
+- [x] Selecting a video loads its player, saved ML findings, annotations, and chat history via `GET /videos/{id}`.
 
 ---
 
@@ -100,13 +100,14 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 **so that** I can turn noisy AI predictions into trustworthy biological data.
 
 **Acceptance Criteria:**
-- [x] Each detected event/frame shows editable species label, count, and biologist notes.
-- [x] User can mark a detection as **Verified** or **False Positive / Empty Water**.
-- [x] Edits persist immediately via `PATCH /annotations/{id}` (or `POST /videos/{id}/annotations`).
+- [x] Each detected event/frame expands inline in place for editing species labels, counts, timestamps/ranges, individual numbered bounding boxes (`#1`, `#2`, …), and biologist notes.
+- [x] Bounding boxes on the video frame support click-to-select, drag-to-move, 8-handle resize, redraw, adding new boxes (synced to the AI frame without overlay lag), and single-instance removal.
+- [x] User can mark detections as **Verified**, **Unverified**, or **Dismissed (False Positive)** with instant one-click **Undo** and **Restore**.
+- [x] Edits persist immediately via `PATCH /annotations/{id}`, `POST /videos/{id}/annotations/batch`, and `DELETE /annotations/{id}`.
 
 ---
 
-## Epic 4: Persistence & Data Export 🟡 *(P0 Complete · P2 Export Optional)*
+## Epic 4: Persistence & Data Export ✅
 
 ### US-4.1 — Persist All Work Across Page Reloads `P0` ✅
 **As a** Marine Biologist,  
@@ -118,13 +119,13 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 - [x] URL includes the active video ID (e.g., `/videos/:id` or `?video=:id`) so refreshing the browser reloads the exact same workspace state via `GET /videos/{id}`.
 - [x] Reloading the page restores the playable video, timeline markers, ML frame analyses, AI trace, bounding boxes, chat history, and manual edits without re-running inference.
 
-### US-4.2 — Export Analysis Summary `P2` ⬜
+### US-4.2 — Export Analysis Summary `P2` ✅
 **As a** Marine Biologist,  
 **I want to** export the verified species sightings and timestamps as CSV or JSON,  
 **so that** I can import the results into my research spreadsheets or AnemoHub pipeline.
 
 **Acceptance Criteria:**
-- [ ] "Export CSV / JSON" button downloads a file containing `timestamp`, `species`, `count`, `confidence/notes`, and `verified` status.
+- [x] "Export" menu in the workspace header downloads RFC 4180 CSV (spreadsheet-ready) or structured JSON (with species totals and bounding boxes) containing `timestamp`, `species`, `count`, `notes`, `source`, and `verified` status, with an optional **Verified only** filter.
 
 ---
 
@@ -155,7 +156,8 @@ s# User Stories — AnemoHub Underwater Video Analysis App
 
 | Take-Home Requirement | Covered By | Current Status |
 | --- | --- | --- |
-| **1. Live web app that takes any video** | US-1.1, US-1.2, US-5.1, US-5.2 | ✅ **Complete** (live on Vercel + Railway + Supabase, private clips + JWT auth) |
-| **2. One interactive ML model in the browser** | US-2.1 ✅, US-3.1 ✅, US-3.2 ✅, US-3.3 ✅ | ✅ **Complete** — Automated progressive frame scan with interactive bounding boxes & AI Trace, **Ask the Video Q&A**, **Inspect Current Frame**, and Verify/Unverify/Dismiss/Restore are all live |
-| **3. Saved data across page reloads** | US-4.1 ✅, US-1.3 ✅ | ✅ **Complete** — Videos, ML scans, bounding boxes, annotations & Q&A chat history persist across reloads |
-| **Submission Deliverable: Half-page README** | `README.md` | ⬜ **Missing** — fill in problem choice, ML workings/failures, AI tool usage, and next-week roadmap |
+| **1. Live web app that takes any video** | US-1.1, US-1.2, US-5.1, US-5.2 | ✅ **Complete** (live on Vercel + Railway + Supabase, >50 MB auto-split up to 500 MB, private clips + JWT auth) |
+| **2. One interactive ML model in the browser** | US-2.1 ✅, US-3.1 ✅, US-3.2 ✅, US-3.3 ✅ | ✅ **Complete** — Progressive frame scan (`google/gemma-4-26B-A4B-it`) with draggable/resizable bounding boxes & AI Trace, **Ask the Video Q&A** (`meta-llama/Llama-3.3-70B-Instruct`), **Inspect Current Frame**, inline editing, and Verify/Unverify/Dismiss/Restore |
+| **3. Saved data across page reloads** | US-4.1 ✅, US-4.2 ✅, US-1.3 ✅ | ✅ **Complete** — Videos, multi-part groups, ML scans, bounding boxes, annotations & Q&A chat history persist across reloads, with CSV/JSON analysis export |
+| **Submission Deliverable: Half-page README** | `README.md` | ✅ **Complete** — Covers problem choice, ML pipeline & failure modes, AI tool usage vs. manual verification/changes, and next-week roadmap |
+| **Automated Verification** | `backend/tests`, `frontend/src/**/*.test.ts` | ✅ **Complete** — 42 backend tests (`ruff` clean) + 23 frontend tests (`tsc -b && vite build` clean) |

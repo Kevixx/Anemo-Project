@@ -1,0 +1,39 @@
+stateDiagram-v2
+    [*] --> Predicted: AI Auto-Scan or Single-Frame Inspect
+    [*] --> Verified: Biologist logs "+ Mark" or draws box
+
+    state Predicted {
+        [*] --> Unreviewed
+        Unreviewed --> BoxAdjusted: Click box -> drag / resize 8 handles / redraw
+        BoxAdjusted --> Unreviewed: PATCH /annotations/{id}
+        Unreviewed --> InlineEdited: Click pencil -> inline card editor (species, count, notes, range)
+        InlineEdited --> Unreviewed: Save Changes
+    }
+
+    Predicted --> Verified: Click "Verify" (or verify from video box)
+    Predicted --> FalsePositive: Click "Dismiss" (shows Undo banner)
+
+    state Verified {
+        [*] --> Confirmed
+        Confirmed --> Refined: Drag/resize boxes, add #2 box, or inline edit
+        Refined --> Confirmed: PATCH /annotations/{id}
+    }
+
+    Verified --> Predicted: Click "Unverify" (AI-sourced markers)
+    Verified --> FalsePositive: Click "Dismiss" (shows Undo banner)
+
+    state FalsePositive {
+        [*] --> HiddenInActiveTab: Filtered out of Active view & Export
+    }
+
+    FalsePositive --> Predicted: Click "Undo" or "Restore" (AI-sourced)
+    FalsePositive --> Verified: Click "Verify" or "Restore" (Biologist-sourced)
+
+    Predicted --> Deleted: Delete species chip or card
+    Verified --> Deleted: Delete species chip or card
+    FalsePositive --> Deleted: Delete card
+    Deleted --> [*]
+
+    Verified --> Exported: Export CSV / JSON (Verified-only or All Active)
+    Predicted --> Exported: Export CSV / JSON (All Active)
+    Exported --> [*]

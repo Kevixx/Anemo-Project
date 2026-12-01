@@ -428,8 +428,10 @@ button {
 .workspace__actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .delete-confirm-group {
@@ -663,6 +665,78 @@ button {
   border-radius: var(--radius-sm);
   background: var(--bg-deep);
   border: 1px solid var(--border-subtle);
+}
+
+.export-menu {
+  position: relative;
+}
+
+.export-menu__popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 215px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  box-shadow: 0 12px 28px rgba(4, 18, 32, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 30;
+}
+
+.export-menu__filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.export-menu__filter input[type='checkbox'] {
+  accent-color: var(--accent-strong);
+  cursor: pointer;
+}
+
+.export-menu__item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background 110ms ease;
+}
+
+.export-menu__item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.export-menu__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.export-menu__item-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.export-menu__item-sub {
+  font-size: 0.71rem;
+  color: var(--text-muted);
 }
 
 .main-content {
@@ -1159,7 +1233,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
+  flex-wrap: wrap;
 }
 
 .workspace__title-row {
@@ -1317,8 +1392,10 @@ button {
 .scan-bar__controls {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .scan-bar__controls .rate-group {
@@ -3327,7 +3404,7 @@ button {
     padding: 14px 16px 16px;
   }
 
-  .sidebar__header .brand {
+  .sidebar__header {
     display: none;
   }
 
@@ -3339,9 +3416,9 @@ button {
     padding: 16px;
   }
 
-  .workspace__header {
-    flex-direction: column;
-    align-items: flex-start;
+  .workspace__actions,
+  .scan-bar__controls {
+    gap: 6px;
   }
 
   .trace-card__body {

@@ -15,7 +15,7 @@ Biologists spend most of their time scrubbing through uneventful footage and man
 - **Progressive "Skip Empty Water" Scan:** Samples representative frames, separates active marine-life moments from empty water, draws species bounding boxes on the video, and lets the user scan deeper on demand (filling midpoint gaps) without re-running already-scanned timestamps.
 - **Interactive Frame Inspect & Human-in-the-Loop Editing:** Pause on any frame to ask a targeted vision question (e.g., *"Is that a crab or a rock?"*), drag/resize/redraw bounding boxes directly on the video, edit markers inline, and verify or dismiss AI predictions with one click.
 - **Ask the Video (Q&A):** Conversational assistant grounded in the video's frame analyses and biologist annotations that answers questions about species, counts, and activity with clickable `[MM:SS]` timestamp jump links.
-- **Full Persistence & Large-Clip Handling:** All videos (via short-lived signed URLs), frame analyses, annotations, bounding boxes, and chat history persist in PostgreSQL across page reloads. Clips over 50 MB (up to 500 MB) are automatically split with `ffmpeg` into grouped playable parts.
+- **Full Persistence, Export & Large-Clip Handling:** All videos (via short-lived signed URLs), frame analyses, annotations, bounding boxes, and chat history persist in PostgreSQL across page reloads and can be exported as **CSV or JSON** (with optional verified-only filtering). Clips over 50 MB (up to 500 MB) are automatically split with `ffmpeg` into grouped playable parts.
 
 ---
 
@@ -40,7 +40,7 @@ I used AI coding tools (Antigravity) to accelerate scaffolding—clean FastAPI l
 
 **What I directed, tested, and changed myself:**
 - **Architecture & security decisions:** Designed the REST/domain contracts, `Protocol`-based backend seams (swappable storage, frame sampler, and ML clients), private storage with signed URLs, and invite-only authentication so confidential clips stay private.
-- **Model evaluation on real footage:** Tested multiple hosted vision and chat models against real harbour, open-water, and wind-farm clips—switching models when gated access or localization accuracy fell short.
+- **Model evaluation on real footage:** Tested vision and chat models against real harbour, open-water, and wind-farm clips—switching models when gated access or localization accuracy fell short.
 - **Hands-on testing & UX/bug fixes:** Exercised every flow live and caught/fixed practical issues, including: preserving video playback position after single-frame inspect, syncing biologist-drawn boxes to AI frames to remove overlay lag, switching detached editing to inline in-card editing, fixing multi-part uploads to run concurrently and commit atomically (eliminating half-uploaded groups and misleading `100%` progress bars), and tuning control layout, typography, and empty-group cleanup.
 
 ---
@@ -57,8 +57,19 @@ I used AI coding tools (Antigravity) to accelerate scaffolding—clean FastAPI l
    - Increase sampled frame resolution (`1080p` + underwater contrast/red-channel preprocessing) and add fast CPU motion-gating to filter empty water before ML inference.
    - Move to a two-stage pipeline: a fast local underwater detector (**YOLOv11 / RT-DETR** trained on FathomNet/DeepFish at 30–60 fps, with tiled crops for small fish) feeding sharp animal crops into a VLM only when rich classification or Q&A is needed.
    - Support local GPU inference (**vLLM / Ollama** running `Qwen2.5-VL` or `Gemma-4`) through the existing OpenAI-compatible `FEATHERLESS_BASE_URL` boundary for higher frame rates without per-request API cost.
-5. **Async Processing & Data Export:**
-   Add a background worker queue with live progress streaming (SSE/WebSockets) for long high-resolution videos, plus CSV/JSON export of verified sightings.
+5. **Async Background Processing & COCO Training Export:**
+   Add a background worker queue with live progress streaming (SSE/WebSockets) for long high-resolution videos, plus direct COCO/YOLO dataset export (images + verified boxes) alongside the existing CSV/JSON summary export.
+
+---
+
+## Architecture & Flow Diagrams
+
+- [System Architecture](diagrams/architecture.mmd) — Vercel, Railway, Supabase, and Featherless.ai (swappable to local Ollama/vLLM) boundaries
+- [Domain & Database Model](diagrams/domain_model.mmd) — `Video` (with multi-part groups), `FrameAnalysis`, `Annotation` (`bboxes`), and `ChatMessage`
+- [Auth & Multi-Part Upload Sequence](diagrams/us_1_1_video_upload_sequence.mmd) — JWT sign-in, ≤50 MB direct upload, and 50–500 MB parallel atomic auto-split
+- [Interactive ML Scan, Frame Inspect & Q&A Sequence](diagrams/ml_scan_and_chat_sequence.mmd) — dyadic passes, targeted inspect, and grounded timestamped chat
+- [Annotation & Bounding-Box Lifecycle](diagrams/annotation_lifecycle_state.mmd) — human-in-the-loop edit, drag/resize, Verify/Dismiss/Undo, and CSV/JSON export
+- [Future Hybrid ML & Active Learning Pipeline](diagrams/future_ml_pipeline.mmd) — local detector + ByteTrack + hierarchical taxonomy + active-learning loop
 
 ---
 

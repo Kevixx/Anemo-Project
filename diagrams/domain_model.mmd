@@ -11,6 +11,10 @@ erDiagram
         string video_url "Private storage object key (resolved to 1h Signed URL on read)"
         float duration_seconds
         string status "uploaded | processing | ready | failed"
+        uuid group_id "nullable - groups split parts of clips > 50 MB"
+        string group_name "nullable - original filename for multi-part group"
+        int part_number "nullable - 1-based part index"
+        int total_parts "nullable - total parts in group"
         timestamp created_at
     }
 
@@ -18,21 +22,24 @@ erDiagram
         uuid id PK
         uuid video_id FK
         float timestamp_seconds
-        string thumbnail_url "Private storage key or signed thumbnail URL"
+        string thumbnail_url "nullable"
         boolean has_marine_life
         string summary
-        jsonb raw_model_output
+        jsonb raw_model_output "model, latency_ms, scan_pass, custom_prompt, localized_detections, preview"
         timestamp created_at
     }
 
     ANNOTATION {
         uuid id PK
         uuid video_id FK
-        uuid frame_analysis_id FK "nullable for manual/on-demand frames"
+        uuid frame_analysis_id FK "nullable - links AI & biologist boxes to exact AI frame"
         float timestamp_seconds
+        float end_timestamp_seconds "nullable - set for segment ranges"
         string species_label
         int count
         string notes
+        jsonb bbox "nullable - primary [x1, y1, x2, y2] normalized 0..1"
+        jsonb bboxes "array of individual [x1, y1, x2, y2] boxes per species"
         string status "predicted | verified | false_positive"
         string source "auto_scan | frame_inspect | biologist"
         timestamp updated_at
@@ -43,7 +50,7 @@ erDiagram
         uuid video_id FK
         string role "user | assistant"
         text content
-        jsonb cited_timestamps
+        jsonb cited_timestamps "array of float seconds parsed from [MM:SS]"
         timestamp created_at
     }
 
@@ -51,4 +58,4 @@ erDiagram
     VIDEO ||--o{ FRAME_ANALYSIS : "sampled into"
     VIDEO ||--o{ ANNOTATION : "has"
     VIDEO ||--o{ CHAT_MESSAGE : "discussed in"
-    FRAME_ANALYSIS ||--o{ ANNOTATION : "produces"
+    FRAME_ANALYSIS ||--o{ ANNOTATION : "links detections & biologist additions"

@@ -1,0 +1,48 @@
+flowchart TD
+    subgraph Ingest["1. High-Resolution Video Ingestion & Filtering"]
+        RawVideo["1080p / 4K Underwater Camera Footage"]
+        Preproc["Underwater Preprocessing (CLAHE Contrast & Red-Channel Recovery)"]
+        MotionGate["Fast CPU Motion-Gating (30+ fps Optical Flow / Frame Diff)"]
+        EmptySkip["Skip Empty Water Segments Automatically"]
+    end
+
+    subgraph Stage1["2. Stage 1 - Local Fast Detection & Identity Tracking"]
+        Detector["Local Underwater Detector (YOLOv11 / RT-DETR + SAHI Tiling for Small Fish)"]
+        Tracker["Position-Based Multi-Object Tracker (ByteTrack / BoT-SORT)"]
+        Tracks["Persistent Track IDs (Predict Movement Across Occlusions, Exact Segments, Unique Counts)"]
+    end
+
+    subgraph Stage2["3. Stage 2 - Local VLM & Hierarchical Taxonomy"]
+        CropSelect["Select Sharpest Keyframe Crops per Track"]
+        RefLib[("Curated Species Reference Photo Library (Few-Shot Visual Exemplars)")]
+        LocalVLM["Local GPU VLM via OpenAI Protocol (Ollama / vLLM: Qwen2.5-VL or Gemma-4)"]
+        Taxonomy["Hierarchical Species Taxonomy (Fish -> Cod / Sea Bream / Goby)"]
+    end
+
+    subgraph HumanLoop["4. AnemoHub Biologist Review & Active Learning Loop"]
+        ReviewUI["Biologist Workspace (Verify, Dismiss, Redraw Boxes, Drill Down Species)"]
+        VerifiedDB[("PostgreSQL Verified Annotations & Bounding Boxes")]
+        DatasetExport["COCO / YOLO Training Export + CSV / JSON Research Summary"]
+        Retrain["Reinforcement / Active Learning Fine-Tuning"]
+    end
+
+    RawVideo --> Preproc
+    Preproc --> MotionGate
+    MotionGate -->|"No activity"| EmptySkip
+    MotionGate -->|"Motion detected"| Detector
+
+    Detector --> Tracker
+    Tracker --> Tracks
+
+    Tracks --> CropSelect
+    CropSelect --> LocalVLM
+    RefLib -->|"Visual exemplars"| LocalVLM
+    LocalVLM --> Taxonomy
+
+    Taxonomy --> ReviewUI
+    Tracks -->|"Track segments & boxes"| ReviewUI
+    ReviewUI --> VerifiedDB
+    VerifiedDB --> DatasetExport
+    DatasetExport --> Retrain
+    Retrain -->|"Improved weights"| Detector
+    VerifiedDB -->|"Curated verified crops"| RefLib

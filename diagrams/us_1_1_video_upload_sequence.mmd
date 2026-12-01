@@ -4,7 +4,7 @@ sequenceDiagram
     participant UI as React Frontend (Vercel)
     participant API as FastAPI Backend (Railway)
     participant Auth as Supabase Auth (JWT)
-    participant Prober as FfprobeDurationProber
+    participant FFmpeg as FFprobe / FfmpegVideoSplitter
     participant Storage as Supabase Private Storage
     participant DB as Supabase PostgreSQL
 
@@ -25,65 +25,64 @@ sequenceDiagram
     end
 
     rect rgb(16, 46, 58)
-        Note over User,DB: 2. Authenticated Video Upload (US-1.1)
-        User->>UI: Drag & drop or select video clip (.mp4 / .mov / .webm)
-        UI->>UI: validateVideoFile() (format, MIME, <= 50 MB)
+        Note over User,DB: 2. Authenticated Video Upload (Direct <= 50 MB or Auto-Split 50-500 MB)
+        User->>UI: Drag & drop or select clip (.mp4 / .mov / .webm)
+        UI->>UI: validateVideoFile() (format, MIME, <= 500 MB)
 
         alt Client validation fails
             UI-->>User: Show AlertBanner with validation error
         else Valid video file
             UI->>API: POST /videos (multipart XHR + Authorization: Bearer JWT)
-            loop While uploading bytes
-                UI-->>User: Update ProgressBar (0% -> 100%)
+            loop While transferring bytes to API
+                UI-->>User: Update ProgressBar (0% -> 99%)
             end
+            Note over UI: Once transfer finishes, ProgressBar switches to animated Processing state
 
             API->>Auth: GET /auth/v1/user (verify Bearer JWT)
             alt Missing or expired JWT
                 Auth-->>API: 401 Unauthorized
                 API-->>UI: 401 JSON { detail, code: "unauthorized" }
-                Note over UI,API: httpClient tries POST /auth/refresh once, else signs out to LoginView
+                Note over UI,API: httpClient tries POST /auth/refresh once, else signs out
             else Valid JWT
                 Auth-->>API: AuthenticatedUser (id, email)
-                API->>API: Read bounded stream (<= 50 MB) & validate metadata
+                API->>API: Read bounded stream (<= 500 MB) & validate metadata
 
-                alt Server validation fails
-                    API-->>UI: 400 / 413 JSON { detail, code }
-                    UI-->>User: Display error banner & reset progress
-                else Valid upload
-                    API->>Prober: probe_duration_seconds(content, ext)
-                    Prober-->>API: duration_seconds (or null)
-
-                    API->>Storage: POST /storage/v1/object/{bucket}/{video_id}{ext} (apikey)
-                    alt Storage upload fails
-                        Storage-->>API: HTTP 4xx / 5xx or timeout
+                alt Clip size <= 50 MB (Direct Path)
+                    API->>FFmpeg: probe_duration_seconds(content, ext)
+                    FFmpeg-->>API: duration_seconds
+                    API->>Storage: POST /storage/v1/object/{bucket}/{video_id}{ext}
+                    Storage-->>API: object_key
+                    API->>DB: INSERT INTO videos (single record)
+                    DB-->>API: Saved VideoRecord
+                else Clip size 50-500 MB (Auto-Split Parallel Atomic Path)
+                    API->>FFmpeg: split_video(stream-copy + libx264 fallback under 50 MB/part)
+                    FFmpeg-->>API: VideoChunk[1..N] with per-part durations
+                    par Concurrent storage upload (Semaphore=3, 180s write timeout)
+                        API->>Storage: Upload Part 1 .. Part N
+                    end
+                    alt Any part upload fails
+                        API->>Storage: Best-effort delete already-uploaded parts (rollback)
                         API-->>UI: 502 JSON { detail, code: "storage_error" }
-                        UI-->>User: Display storage error banner
-                    else Storage upload succeeds
-                        Storage-->>API: Stored object key ({video_id}{ext})
-                        API->>DB: INSERT INTO videos (id, filename, video_url=object_key, duration_seconds, status, created_at)
-                        DB-->>API: Saved VideoRecord
-                        API->>Storage: POST /storage/v1/object/sign/{bucket}/{video_id}{ext} (expiresIn=3600)
-                        Storage-->>API: Short-lived Signed URL
-                        API-->>UI: 201 Created (VideoResponse with signed video_url)
+                    else All parts uploaded
+                        API->>DB: INSERT all Part 1..N rows with shared group_id & group_name
+                        DB-->>API: Saved grouped VideoRecords
                     end
                 end
+
+                API->>Storage: POST /storage/v1/object/sign/{bucket}/{first_part_key} (expiresIn=3600)
+                Storage-->>API: Fresh 1-hour Signed URL
+                API-->>UI: 201 Created (VideoResponse for clip / Part 1)
             end
         end
     end
 
     rect rgb(18, 40, 48)
         Note over User,DB: 3. Open & Reload Protected Workspace
-        UI->>UI: Add clip to sidebar & pushState(/videos/{id})
+        UI->>UI: Refresh sidebar (groups multi-part clips) & pushState(/videos/{id})
         UI->>API: GET /videos/{id} (Authorization: Bearer JWT)
-        API->>Auth: GET /auth/v1/user (verify Bearer JWT)
-        Auth-->>API: AuthenticatedUser
-        API->>DB: SELECT * FROM videos WHERE id = {id}
-        DB-->>API: VideoRecord (stored object_key)
-        API->>Storage: POST /storage/v1/object/sign/{bucket}/{object_key} (expiresIn=3600)
-        Storage-->>API: Fresh 1-hour Signed URL
-        API-->>UI: 200 OK (VideoWorkspaceResponse with signed video_url)
-
+        API->>DB: Load Video + FrameAnalyses + Annotations + ChatMessages
+        API->>Storage: Mint fresh 1-hour Signed URL
+        API-->>UI: 200 OK (VideoWorkspaceResponse)
         UI->>Storage: Stream Signed URL in HTML5 video player
-        Storage-->>UI: Private video media stream
-        UI-->>User: Open playable clip in Analysis Workspace
+        UI-->>User: Ready in Analysis Workspace
     end

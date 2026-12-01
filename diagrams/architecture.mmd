@@ -3,50 +3,55 @@ flowchart LR
 
     subgraph Vercel["Vercel (Frontend - React + Vite + TypeScript)"]
         AuthUI["Invite-Only Login & JWT Session (tokenStore)"]
-        UI["Video Upload & Library UI"]
-        Player["HTML5 Video Player & Timeline"]
-        Interactive["Interactive ML Panel (Ask Video / Inspect Frame / Verify Labels)"]
+        Library["Video Upload (50-500 MB) & Grouped Library Sidebar"]
+        Player["HTML5 Video Player, Timeline & Draggable BBox Overlay"]
+        Interactive["Interactive ML Panel (Scan Deeper / Inspect Frame / Inline Edit / Ask Video)"]
+        Export["Analysis Exporter (CSV / JSON + Verified-Only Filter)"]
     end
 
     subgraph Railway["Railway (Backend - Python FastAPI)"]
         AuthGuard["Auth Router & JWT Guard (/auth/*, get_current_user)"]
-        API["Protected REST Routers (/videos, /analyze, /chat, /annotations)"]
-        Extractor["FFprobe / Frame Sampler"]
-        MLClient["Featherless.ai Client (Vision + Chat)"]
+        API["Protected REST Routers (/videos, /analyze, /inspect-frame, /chat, /annotations)"]
+        Splitter["FFmpeg Video Splitter (>50 MB Parallel Atomic Chunks)"]
+        Extractor["FFprobe & FFmpeg Frame Sampler (Dyadic Passes & Exact Frame)"]
+        MLClient["OpenAI-Compatible ML Clients (Vision + Chat Protocols)"]
         Repo["SQLAlchemy / psycopg Repositories"]
     end
 
-    subgraph Featherless["Featherless.ai (Hosted ML Inference)"]
+    subgraph Featherless["Featherless.ai (Hosted ML Inference / Swappable to Local Ollama or vLLM)"]
         VisionModel["Vision Model (google/gemma-4-26B-A4B-it)"]
         ChatModel["Chat Model (meta-llama/Llama-3.3-70B-Instruct)"]
     end
 
     subgraph Supabase["Supabase (Auth, Private Storage & Database)"]
         SupaAuth["Supabase Auth (Invite-Only Users & JWT)"]
-        Storage[("Private Object Storage Bucket (Signed URLs)")]
-        DB[("PostgreSQL (Videos, Frame Analyses, Annotations, Chat)")]
+        Storage[("Private Object Storage Bucket (1h Signed URLs)")]
+        DB[("PostgreSQL (Videos, Frame Analyses, Annotations + BBoxes, Chat)")]
     end
 
-    User -->|"Sign in, upload clip, scrub timeline, ask/verify"| Vercel
+    User -->|"Sign in, upload, scrub, draw/resize boxes, ask, verify, export"| Vercel
 
     AuthUI -->|"POST /auth/login & /auth/refresh"| AuthGuard
     AuthGuard -->|"Verify credentials & Bearer JWT"| SupaAuth
 
-    UI -->|"1. POST /videos (Bearer JWT)"| AuthGuard
-    Interactive -->|"Ask video / Inspect frame / Verify (Bearer JWT)"| AuthGuard
+    Library -->|"1. POST /videos (Bearer JWT)"| AuthGuard
+    Interactive -->|"Scan / Inspect / Chat / Edit / Verify (Bearer JWT)"| AuthGuard
     AuthGuard -->|"Authenticated requests only"| API
 
+    API -->|"Split clips > 50 MB into playable parts"| Splitter
+    Splitter -->|"Parallel upload + atomic commit"| Storage
     API -->|"2. Upload clip & mint 1h Signed URL"| Storage
     Storage -->|"Short-lived Signed video_url"| Player
 
-    API -->|"3. Probe duration & sample keyframes"| Extractor
-    Extractor -->|"4. Send frames & structured prompts"| MLClient
-    API -->|"Ask video / inspect frame"| MLClient
-    MLClient -->|"HTTPS JSON (Vision key in env)"| VisionModel
-    MLClient -->|"HTTPS JSON (Chat key in env)"| ChatModel
-    VisionModel -->|"Species, counts, empty-water filter"| MLClient
-    ChatModel -->|"Timestamped Q&A answers"| MLClient
+    API -->|"3. Probe duration & sample JPEG frames"| Extractor
+    Extractor -->|"4. Send frames & structured JSON prompts"| MLClient
+    API -->|"Ask video / inspect paused frame"| MLClient
+    MLClient -->|"HTTPS JSON (API key in backend env)"| VisionModel
+    MLClient -->|"HTTPS JSON (API key in backend env)"| ChatModel
+    VisionModel -->|"Species, counts, 0-1000 bboxes, empty-water flag"| MLClient
+    ChatModel -->|"Grounded Q&A with [MM:SS] citations"| MLClient
 
     API -->|"5. Persist & query state"| Repo
     Repo -->|"SQL via Session Pooler"| DB
-    API -->|"6. GET /videos/{id} (fresh Signed URL + saved state)"| Vercel
+    API -->|"6. GET /videos/{id} (fresh Signed URL + full workspace)"| Vercel
+    Interactive -->|"Persisted workspace annotations"| Export
