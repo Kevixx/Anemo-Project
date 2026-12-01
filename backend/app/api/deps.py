@@ -18,6 +18,7 @@ from app.domain.interfaces import (
     VideoChatClient,
     VideoDurationProber,
     VideoRepository,
+    VideoSplitter,
     VideoStorage,
 )
 from app.exceptions import AuthenticationError
@@ -34,6 +35,7 @@ from app.infrastructure.storage.local_storage import LocalVideoStorage
 from app.infrastructure.storage.supabase_storage import SupabaseVideoStorage
 from app.infrastructure.video.duration_prober import FfprobeDurationProber
 from app.infrastructure.video.frame_sampler import FfmpegFrameSampler
+from app.infrastructure.video.video_splitter import FfmpegVideoSplitter
 from app.services.analysis_service import AnalysisService
 from app.services.annotation_service import AnnotationService
 from app.services.chat_service import ChatService
@@ -115,6 +117,10 @@ def get_duration_prober() -> VideoDurationProber:
     return FfprobeDurationProber()
 
 
+def get_video_splitter() -> VideoSplitter:
+    return FfmpegVideoSplitter()
+
+
 def get_frame_sampler() -> FrameSampler:
     return FfmpegFrameSampler()
 
@@ -150,6 +156,7 @@ def get_video_service(
     chat_message_repository: Annotated[ChatMessageRepository, Depends(get_chat_message_repository)],
     storage: Annotated[VideoStorage, Depends(get_video_storage)],
     duration_prober: Annotated[VideoDurationProber, Depends(get_duration_prober)],
+    video_splitter: Annotated[VideoSplitter, Depends(get_video_splitter)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> VideoService:
     return VideoService(
@@ -159,7 +166,9 @@ def get_video_service(
         chat_message_repository=chat_message_repository,
         storage=storage,
         duration_prober=duration_prober,
+        video_splitter=video_splitter,
         max_upload_size_bytes=settings.max_upload_size_bytes,
+        split_threshold_bytes=settings.split_threshold_bytes,
     )
 
 

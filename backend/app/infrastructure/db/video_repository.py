@@ -25,6 +25,10 @@ class SqlAlchemyVideoRepository:
             video_url=record.video_url,
             duration_seconds=record.duration_seconds,
             status=record.status.value,
+            group_id=record.group_id,
+            group_name=record.group_name,
+            part_number=record.part_number,
+            total_parts=record.total_parts,
             created_at=record.created_at,
         )
         try:
@@ -96,5 +100,9 @@ class SqlAlchemyVideoRepository:
             video_url=row.video_url,
             duration_seconds=row.duration_seconds,
             status=VideoStatus(row.status),
+            group_id=row.group_id,
+            group_name=row.group_name,
+            part_number=row.part_number,
+            total_parts=row.total_parts,
             created_at=created_at,
         )

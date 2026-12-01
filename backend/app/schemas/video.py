@@ -24,6 +24,10 @@ class VideoResponse(BaseModel):
     video_url: str
     duration_seconds: float | None = None
     status: VideoStatus
+    group_id: UUID | None = None
+    group_name: str | None = None
+    part_number: int | None = None
+    total_parts: int | None = None
     created_at: datetime
 
     @classmethod
@@ -34,6 +38,10 @@ class VideoResponse(BaseModel):
             video_url=record.video_url,
             duration_seconds=record.duration_seconds,
             status=record.status,
+            group_id=record.group_id,
+            group_name=record.group_name,
+            part_number=record.part_number,
+            total_parts=record.total_parts,
             created_at=record.created_at,
         )
 

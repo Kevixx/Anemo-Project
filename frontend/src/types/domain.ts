@@ -9,6 +9,10 @@ export interface Video {
   video_url: string;
   duration_seconds: number | null;
   status: VideoStatus;
+  group_id?: string | null;
+  group_name?: string | null;
+  part_number?: number | null;
+  total_parts?: number | null;
   created_at: string;
 }
 

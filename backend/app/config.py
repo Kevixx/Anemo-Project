@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     local_upload_dir: Path = Field(default=BACKEND_DIR / "uploads")
 
     allowed_origins: str = "http://localhost:5173"
-    max_upload_size_mb: int = 50
+    max_upload_size_mb: int = 500
+    split_threshold_mb: int = 50
     storage_timeout_seconds: float = 60.0
     auth_timeout_seconds: float = 15.0
 
@@ -46,6 +47,10 @@ class Settings(BaseSettings):
     @property
     def max_upload_size_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def split_threshold_bytes(self) -> int:
+        return self.split_threshold_mb * 1024 * 1024
 
     @property
     def cors_origins(self) -> list[str]:

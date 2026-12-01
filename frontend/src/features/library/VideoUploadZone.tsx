@@ -3,7 +3,12 @@ import type { ChangeEvent, DragEvent } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
 import { ProgressBar } from '../../components/ProgressBar';
-import { ALLOWED_VIDEO_ACCEPT, MAX_VIDEO_SIZE_MB } from '../../config/env';
+import {
+  ALLOWED_VIDEO_ACCEPT,
+  MAX_VIDEO_SIZE_MB,
+  SPLIT_THRESHOLD_BYTES,
+  SPLIT_THRESHOLD_MB,
+} from '../../config/env';
 import { useVideoUpload } from '../../hooks/useVideoUpload';
 import type { Video } from '../../types/domain';
 import { formatFileSize } from '../player/formatters';
@@ -108,14 +113,20 @@ export function VideoUploadZone({ onUploaded }: VideoUploadZoneProps) {
           {isUploading ? 'Uploading clip to AnemoHub…' : 'Drag & drop a video clip here'}
         </p>
         <p className="dropzone__hint">
-          or <span className="link-accent">browse your computer</span> · MP4, MOV, or WebM · up to{' '}
-          {MAX_VIDEO_SIZE_MB} MB
+          or <span className="link-accent">browse your computer</span> · MP4, MOV, or WebM · clips
+          over {SPLIT_THRESHOLD_MB} MB auto-split into parts (up to {MAX_VIDEO_SIZE_MB} MB)
         </p>
 
         {selectedFile ? (
           <div className="selected-file-pill">
             <span className="selected-file-pill__name">{selectedFile.name}</span>
             <span className="selected-file-pill__size">{formatFileSize(selectedFile.size)}</span>
+            {selectedFile.size > SPLIT_THRESHOLD_BYTES ? (
+              <span className="summary-pill summary-pill--pass">
+                Auto-split (~{Math.max(2, Math.ceil(selectedFile.size / (SPLIT_THRESHOLD_BYTES * 0.88)))}{' '}
+                parts)
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -126,7 +137,9 @@ export function VideoUploadZone({ onUploaded }: VideoUploadZoneProps) {
           label={
             progress < 100
               ? `Uploading ${selectedFile?.name ?? 'video'}…`
-              : 'Saving metadata & opening workspace…'
+              : selectedFile && selectedFile.size > SPLIT_THRESHOLD_BYTES
+                ? 'Splitting large clip into parts & saving…'
+                : 'Saving metadata & opening workspace…'
           }
         />
       ) : null}

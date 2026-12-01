@@ -10,6 +10,7 @@ from app.domain.entities import (
     DetectedSpecies,
     FrameAnalysisRecord,
     SampledFrame,
+    VideoChunk,
     VideoRecord,
     VisionFrameResult,
 )
@@ -173,6 +174,29 @@ class FakeDurationProber:
     async def probe_duration_seconds(self, content: bytes, suffix: str) -> float | None:
         del content, suffix
         return self._duration_seconds
+
+
+class FakeVideoSplitter:
+    def __init__(self, part_count: int = 2) -> None:
+        self._part_count = part_count
+
+    async def split_video(
+        self,
+        *,
+        content: bytes,
+        suffix: str,
+        target_chunk_bytes: int,
+    ) -> list[VideoChunk]:
+        del suffix, target_chunk_bytes
+        chunk_len = max(1, len(content) // self._part_count)
+        return [
+            VideoChunk(
+                part_number=i + 1,
+                content=content[i * chunk_len : (i + 1) * chunk_len] or b"part",
+                duration_seconds=30.0,
+            )
+            for i in range(self._part_count)
+        ]
 
 
 class FakeFrameSampler:

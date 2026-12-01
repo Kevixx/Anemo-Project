@@ -30,6 +30,17 @@ class VideoRecord:
     duration_seconds: float | None
     status: VideoStatus
     created_at: datetime
+    group_id: UUID | None = None
+    group_name: str | None = None
+    part_number: int | None = None
+    total_parts: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class VideoChunk:
+    part_number: int
+    content: bytes
+    duration_seconds: float | None
 
 
 @dataclass(frozen=True, slots=True)

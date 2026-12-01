@@ -25,11 +25,11 @@ describe('validateVideoFile', () => {
     expect(empty.valid).toBe(false);
   });
 
-  it('rejects clips exceeding the 50 MB Supabase free-tier cap', () => {
+  it('rejects clips exceeding the maximum upload size cap', () => {
     const oversized = validateVideoFile(
       makeFakeFile('huge.mp4', MAX_VIDEO_SIZE_BYTES + 1, 'video/mp4'),
     );
     expect(oversized.valid).toBe(false);
-    expect(oversized.error).toContain('50 MB');
+    expect(oversized.error).toContain('500 MB');
   });
 });

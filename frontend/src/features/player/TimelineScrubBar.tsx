@@ -16,6 +16,7 @@ interface TimelineScrubBarProps {
   activeEventId: string | null;
   draftRange?: DraftTimeRange | null;
   onSeek: (seconds: number) => void;
+  onSelectEvent?: (event: TimelineEvent) => void;
 }
 
 export function TimelineScrubBar({
@@ -25,6 +26,7 @@ export function TimelineScrubBar({
   activeEventId,
   draftRange = null,
   onSeek,
+  onSelectEvent,
 }: TimelineScrubBarProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const lastSeekMsRef = useRef<number>(0);
@@ -171,6 +173,7 @@ export function TimelineScrubBar({
                     onClick={(event) => {
                       event.stopPropagation();
                       onSeek(item.timestampSeconds);
+                      onSelectEvent?.(item);
                     }}
                   />
                 );
@@ -190,6 +193,7 @@ export function TimelineScrubBar({
                   onClick={(event) => {
                     event.stopPropagation();
                     onSeek(item.timestampSeconds);
+                    onSelectEvent?.(item);
                   }}
                 />
               );

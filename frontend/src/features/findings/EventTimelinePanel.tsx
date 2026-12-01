@@ -15,6 +15,11 @@ interface EditAnnotationRequest {
   nonce: number;
 }
 
+interface FocusEventRequest {
+  eventId: string;
+  nonce: number;
+}
+
 interface EventTimelinePanelProps {
   videoId: string;
   currentTime: number;
@@ -26,6 +31,7 @@ interface EventTimelinePanelProps {
   selectedAnnotationId: string | null;
   boxColorByAnnotationId: Map<string, string>;
   editRequest: EditAnnotationRequest | null;
+  focusEventRequest: FocusEventRequest | null;
   drawingTargetKey: string | null;
   isInspectingFrame: boolean;
   onInspectCurrentTime: (timestampSeconds: number) => Promise<void>;
@@ -57,6 +63,7 @@ export function EventTimelinePanel({
   selectedAnnotationId,
   boxColorByAnnotationId,
   editRequest,
+  focusEventRequest,
   drawingTargetKey,
   isInspectingFrame,
   onInspectCurrentTime,
@@ -84,11 +91,30 @@ export function EventTimelinePanel({
     label: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const cardRefs = useRef<Map<string, HTMLLIElement>>(new Map());
   const handledEditNonceRef = useRef<number | null>(null);
 
   const visibleEvents = hideEmptyWater ? events.filter((item) => item.isActive) : events;
   const activeCount = events.filter((item) => item.isActive).length;
+
+  const scrollCardIntoPanel = (eventId: string) => {
+    const node = cardRefs.current.get(eventId);
+    const list = listRef.current;
+    if (!node) return;
+    if (list && list.scrollHeight > list.clientHeight) {
+      const targetTop =
+        node.offsetTop - list.offsetTop - Math.max(0, (list.clientHeight - node.offsetHeight) / 2);
+      list.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      return;
+    }
+    node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  useEffect(() => {
+    if (!focusEventRequest) return;
+    scrollCardIntoPanel(focusEventRequest.eventId);
+  }, [focusEventRequest]);
 
   useEffect(() => {
     if (!selectedAnnotationId) return;
@@ -96,8 +122,7 @@ export function EventTimelinePanel({
       ev.sightings.some((s) => s.id === selectedAnnotationId),
     );
     if (!targetEvent) return;
-    const node = cardRefs.current.get(targetEvent.id);
-    node?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    scrollCardIntoPanel(targetEvent.id);
   }, [selectedAnnotationId, events]);
 
   useEffect(() => {
@@ -305,7 +330,7 @@ export function EventTimelinePanel({
           </p>
         </div>
       ) : (
-        <ul className="event-card-list">
+        <ul ref={listRef} className="event-card-list">
           {visibleEvents.map((item) => {
             const isCurrent = item.id === activeEventId;
             const momentAnnotationIds = item.sightings.map((s) => s.id);

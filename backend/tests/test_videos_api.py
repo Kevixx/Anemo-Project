@@ -5,15 +5,21 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_auth_provider
+from app.api.deps import get_auth_provider, get_video_splitter
 from app.config import Settings
 from app.main import create_app
-from tests.fakes import FakeAuthProvider
+from tests.fakes import FakeAuthProvider, FakeVideoSplitter
 
 AUTH_HEADERS = {"Authorization": f"Bearer {FakeAuthProvider.VALID_ACCESS_TOKEN}"}
 
 
-def _build_client(tmp_path: Path, *, max_upload_size_mb: int = 50) -> TestClient:
+def _build_client(
+    tmp_path: Path,
+    *,
+    max_upload_size_mb: int = 500,
+    split_threshold_mb: int = 50,
+    splitter: FakeVideoSplitter | None = None,
+) -> TestClient:
     settings = Settings(
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         storage_backend="local",
@@ -22,9 +28,12 @@ def _build_client(tmp_path: Path, *, max_upload_size_mb: int = 50) -> TestClient
         local_upload_dir=tmp_path / "uploads",
         public_api_base_url="http://testserver",
         max_upload_size_mb=max_upload_size_mb,
+        split_threshold_mb=split_threshold_mb,
     )
     app = create_app(settings)
     app.dependency_overrides[get_auth_provider] = lambda: FakeAuthProvider()
+    if splitter is not None:
+        app.dependency_overrides[get_video_splitter] = lambda: splitter
     return TestClient(app)
 
 
@@ -97,6 +106,33 @@ def test_upload_rejects_oversized_file_with_413(tmp_path: Path) -> None:
         assert response.status_code == 413
         body = response.json()
         assert body["code"] == "file_too_large"
+
+
+def test_upload_splits_video_over_threshold_into_grouped_parts(tmp_path: Path) -> None:
+    with _build_client(
+        tmp_path,
+        max_upload_size_mb=10,
+        split_threshold_mb=1,
+        splitter=FakeVideoSplitter(part_count=3),
+    ) as client:
+        large_bytes = b"0" * (1024 * 1024 + 100)
+        res = client.post(
+            "/videos",
+            headers=AUTH_HEADERS,
+            files={"file": ("harbour-long.mp4", large_bytes, "video/mp4")},
+        )
+        assert res.status_code == 201
+        part1 = res.json()
+        assert part1["group_id"] is not None
+        assert part1["group_name"] == "harbour-long.mp4"
+        assert part1["part_number"] == 1
+        assert part1["total_parts"] == 3
+        assert part1["filename"] == "harbour-long (Part 1/3).mp4"
+
+        listed = client.get("/videos", headers=AUTH_HEADERS).json()
+        assert len(listed) == 3
+        assert {item["group_id"] for item in listed} == {part1["group_id"]}
+        assert sorted(item["part_number"] for item in listed) == [1, 2, 3]
 
 
 def test_get_unknown_video_returns_404_error_envelope(tmp_path: Path) -> None:

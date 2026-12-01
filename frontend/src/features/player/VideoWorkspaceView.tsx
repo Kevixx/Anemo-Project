@@ -39,6 +39,8 @@ import { useVideoPlayer } from './useVideoPlayer';
 
 interface VideoWorkspaceViewProps {
   workspace: VideoWorkspace;
+  groupParts?: VideoWorkspace['video'][];
+  onSelectVideo?: (videoId: string) => void;
   onUploadAnother: () => void;
   onDeleteVideo: (videoId: string) => Promise<void>;
   onAnalysisComplete: (result: WorkspaceAnalysisSnapshot) => void;
@@ -49,6 +51,8 @@ interface VideoWorkspaceViewProps {
 
 export function VideoWorkspaceView({
   workspace,
+  groupParts = [],
+  onSelectVideo,
   onUploadAnother,
   onDeleteVideo,
   onAnalysisComplete,
@@ -68,6 +72,10 @@ export function VideoWorkspaceView({
   const [editRequest, setEditRequest] = useState<{ annotationId: string; nonce: number } | null>(
     null,
   );
+  const [focusEventRequest, setFocusEventRequest] = useState<{
+    eventId: string;
+    nonce: number;
+  } | null>(null);
   const [boxDrawSession, setBoxDrawSession] = useState<{
     targetKey: string;
     label: string;
@@ -333,6 +341,22 @@ export function VideoWorkspaceView({
           <div className="workspace__title-row">
             <h1>{video.filename}</h1>
             <StatusBadge status={video.status} />
+            {groupParts.length > 1 && onSelectVideo ? (
+              <div className="part-switcher" role="group" aria-label="Switch video part">
+                {groupParts.map((part) => (
+                  <button
+                    key={part.id}
+                    type="button"
+                    className={`rate-chip ${part.id === video.id ? 'rate-chip--active' : ''}`}
+                    onClick={() => {
+                      if (part.id !== video.id) onSelectVideo(part.id);
+                    }}
+                  >
+                    Part {part.part_number ?? 1}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
           <p className="workspace__meta">
             Uploaded {formatCreatedAt(video.created_at)} · {formatTimestamp(displayDuration || null)}
@@ -492,6 +516,9 @@ export function VideoWorkspaceView({
               activeEventId={activeEventId}
               draftRange={draftRange}
               onSeek={player.seekTo}
+              onSelectEvent={(item) =>
+                setFocusEventRequest({ eventId: item.id, nonce: Date.now() })
+              }
             />
 
             <PlayerControls
@@ -517,10 +544,16 @@ export function VideoWorkspaceView({
               onSeek={player.seekTo}
               onStepBy={player.stepBy}
               onJumpPreviousEvent={() => {
-                if (prevEvent) player.seekTo(prevEvent.timestampSeconds);
+                if (prevEvent) {
+                  player.seekTo(prevEvent.timestampSeconds);
+                  setFocusEventRequest({ eventId: prevEvent.id, nonce: Date.now() });
+                }
               }}
               onJumpNextEvent={() => {
-                if (nextEvent) player.seekTo(nextEvent.timestampSeconds);
+                if (nextEvent) {
+                  player.seekTo(nextEvent.timestampSeconds);
+                  setFocusEventRequest({ eventId: nextEvent.id, nonce: Date.now() });
+                }
               }}
               onChangePlaybackRate={player.setPlaybackRate}
             />
@@ -614,6 +647,7 @@ export function VideoWorkspaceView({
           selectedAnnotationId={selectedAnnotationId}
           boxColorByAnnotationId={boxColorByAnnotationId}
           editRequest={editRequest}
+          focusEventRequest={focusEventRequest}
           drawingTargetKey={boxDrawSession?.targetKey ?? null}
           isInspectingFrame={isInspectingFrame}
           onInspectCurrentTime={(ts) => runInspectFrame(ts)}

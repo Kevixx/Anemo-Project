@@ -61,9 +61,12 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
   const handleVideoUploaded = useCallback(
     (uploaded: Video) => {
       setVideos((prev) => [uploaded, ...prev.filter((item) => item.id !== uploaded.id)]);
+      if (uploaded.total_parts && uploaded.total_parts > 1) {
+        void refreshVideoList();
+      }
       openVideo(uploaded.id);
     },
-    [openVideo],
+    [openVideo, refreshVideoList],
   );
 
   const handleDeleteVideo = useCallback(
@@ -196,6 +199,14 @@ function AuthenticatedShell({ user, theme, onToggleTheme, onLogout }: Authentica
         ) : workspace ? (
           <VideoWorkspaceView
             workspace={workspace}
+            groupParts={
+              workspace.video.group_id
+                ? videos
+                    .filter((item) => item.group_id === workspace.video.group_id)
+                    .sort((a, b) => (a.part_number ?? 0) - (b.part_number ?? 0))
+                : []
+            }
+            onSelectVideo={openVideo}
             onUploadAnother={openUploadView}
             onDeleteVideo={handleDeleteVideo}
             onAnalysisComplete={handleAnalysisComplete}

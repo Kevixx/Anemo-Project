@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -13,6 +13,7 @@ from app.domain.interfaces import (
     FrameAnalysisRepository,
     VideoDurationProber,
     VideoRepository,
+    VideoSplitter,
     VideoStorage,
 )
 from app.exceptions import InvalidVideoFormatError, NotFoundError, PayloadTooLargeError
@@ -39,6 +40,8 @@ class VideoService:
         storage: VideoStorage,
         duration_prober: VideoDurationProber,
         max_upload_size_bytes: int,
+        split_threshold_bytes: int = 50 * 1024 * 1024,
+        video_splitter: VideoSplitter | None = None,
         frame_analysis_repository: FrameAnalysisRepository | None = None,
         annotation_repository: AnnotationRepository | None = None,
         chat_message_repository: ChatMessageRepository | None = None,
@@ -47,6 +50,8 @@ class VideoService:
         self._storage = storage
         self._duration_prober = duration_prober
         self._max_upload_size_bytes = max_upload_size_bytes
+        self._split_threshold_bytes = split_threshold_bytes
+        self._video_splitter = video_splitter
         self._frame_analysis_repository = frame_analysis_repository
         self._annotation_repository = annotation_repository
         self._chat_message_repository = chat_message_repository
@@ -58,6 +63,17 @@ class VideoService:
             content_type=payload.content_type,
         )
         self._validate_video_size(payload.content)
+
+        if (
+            self._video_splitter is not None
+            and len(payload.content) > self._split_threshold_bytes
+        ):
+            return await self._upload_split_parts(
+                sanitized_name=sanitized_name,
+                extension=extension,
+                resolved_mime=resolved_mime,
+                content=payload.content,
+            )
 
         video_id = uuid4()
         object_key = f"{video_id}{extension}"
@@ -83,6 +99,55 @@ class VideoService:
         saved = self._repository.create(record)
         playback_url = await self._storage.resolve_playback_url(saved.video_url)
         return replace(saved, video_url=playback_url)
+
+    async def _upload_split_parts(
+        self,
+        *,
+        sanitized_name: str,
+        extension: str,
+        resolved_mime: str,
+        content: bytes,
+    ) -> VideoRecord:
+        assert self._video_splitter is not None
+        target_chunk_bytes = int(self._split_threshold_bytes * 0.94)
+        chunks = await self._video_splitter.split_video(
+            content=content,
+            suffix=extension,
+            target_chunk_bytes=target_chunk_bytes,
+        )
+        group_id = uuid4()
+        total_parts = len(chunks)
+        stem = Path(sanitized_name).stem
+        base_time = datetime.now(UTC)
+
+        saved_parts: list[VideoRecord] = []
+        for idx, chunk in enumerate(chunks, start=1):
+            part_id = uuid4()
+            part_ext = ".mp4" if chunk.content[:12].find(b"ftyp") != -1 else extension
+            part_mime = ALLOWED_VIDEO_EXTENSIONS.get(part_ext, resolved_mime)
+            part_filename = f"{stem} (Part {idx}/{total_parts}){part_ext}"
+            stored_ref = await self._storage.upload_video(
+                object_key=f"{part_id}{part_ext}",
+                content=chunk.content,
+                content_type=part_mime,
+            )
+            record = VideoRecord(
+                id=part_id,
+                filename=part_filename,
+                video_url=stored_ref,
+                duration_seconds=chunk.duration_seconds,
+                status=VideoStatus.UPLOADED,
+                group_id=group_id,
+                group_name=sanitized_name,
+                part_number=idx,
+                total_parts=total_parts,
+                created_at=base_time + timedelta(milliseconds=total_parts - idx),
+            )
+            saved_parts.append(self._repository.create(record))
+
+        first = saved_parts[0]
+        playback_url = await self._storage.resolve_playback_url(first.video_url)
+        return replace(first, video_url=playback_url)
 
     async def get_video(self, video_id: UUID) -> VideoRecord:
         record = self._repository.get_by_id(video_id)

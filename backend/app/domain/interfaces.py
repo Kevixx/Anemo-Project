@@ -10,6 +10,7 @@ from app.domain.entities import (
     ChatMessageRecord,
     FrameAnalysisRecord,
     SampledFrame,
+    VideoChunk,
     VideoRecord,
     VisionFrameResult,
 )
@@ -51,6 +52,18 @@ class VideoStorage(Protocol):
 class VideoDurationProber(Protocol):
     async def probe_duration_seconds(self, content: bytes, suffix: str) -> float | None:
         """Return clip duration in seconds, or None if unavailable."""
+        ...
+
+
+class VideoSplitter(Protocol):
+    async def split_video(
+        self,
+        *,
+        content: bytes,
+        suffix: str,
+        target_chunk_bytes: int,
+    ) -> list[VideoChunk]:
+        """Split an oversized video into playable chunks under target_chunk_bytes."""
         ...
 
 

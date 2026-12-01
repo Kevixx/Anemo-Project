@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { StatusBadge } from '../../components/StatusBadge';
 import type { AppTheme } from '../../hooks/useTheme';
@@ -19,6 +19,40 @@ interface VideoListSidebarProps {
   onLogout: () => void;
 }
 
+type SidebarEntry =
+  | { type: 'single'; video: Video }
+  | { type: 'group'; groupId: string; groupName: string; parts: Video[] };
+
+function groupSidebarVideos(videos: Video[]): SidebarEntry[] {
+  const entries: SidebarEntry[] = [];
+  const groupBuckets = new Map<string, { type: 'group'; groupId: string; groupName: string; parts: Video[] }>();
+
+  for (const video of videos) {
+    if (!video.group_id) {
+      entries.push({ type: 'single', video });
+      continue;
+    }
+    let bucket = groupBuckets.get(video.group_id);
+    if (!bucket) {
+      bucket = {
+        type: 'group',
+        groupId: video.group_id,
+        groupName: video.group_name || video.filename,
+        parts: [],
+      };
+      groupBuckets.set(video.group_id, bucket);
+      entries.push(bucket);
+    }
+    bucket.parts.push(video);
+  }
+
+  for (const bucket of groupBuckets.values()) {
+    bucket.parts.sort((a, b) => (a.part_number ?? 0) - (b.part_number ?? 0));
+  }
+
+  return entries;
+}
+
 export function VideoListSidebar({
   videos,
   activeVideoId,
@@ -34,6 +68,9 @@ export function VideoListSidebar({
 }: VideoListSidebarProps) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+
+  const entries = useMemo(() => groupSidebarVideos(videos), [videos]);
 
   const handleDelete = async (videoId: string) => {
     setDeletingId(videoId);
@@ -43,6 +80,141 @@ export function VideoListSidebar({
       setDeletingId(null);
       setConfirmingId(null);
     }
+  };
+
+  const toggleGroup = (groupId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  };
+
+  const renderVideoCard = (video: Video, displayLabel?: string, isNested = false) => {
+    const isSelected = video.id === activeVideoId;
+    const isConfirming = confirmingId === video.id;
+    const isDeleting = deletingId === video.id;
+
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        className={`video-list__item ${isSelected ? 'video-list__item--active' : ''} ${
+          isNested ? 'video-list__item--nested' : ''
+        }`}
+        onClick={() => onSelectVideo(video.id)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onSelectVideo(video.id);
+          }
+        }}
+      >
+        <div className="video-list__top">
+          <span className="video-list__name" title={video.filename}>
+            {displayLabel ?? video.filename}
+          </span>
+          <div className="video-list__controls">
+            {isConfirming ? (
+              <div
+                className="video-list__confirm-icons"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="confirm-icon-btn confirm-icon-btn--danger"
+                  disabled={isDeleting}
+                  title={`Confirm delete ${video.filename}`}
+                  aria-label={`Confirm delete ${video.filename}`}
+                  onClick={() => void handleDelete(video.id)}
+                >
+                  {isDeleting ? (
+                    <span className="spinner spinner--btn" aria-hidden="true" />
+                  ) : (
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                    >
+                      <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="confirm-icon-btn confirm-icon-btn--cancel"
+                  disabled={isDeleting}
+                  title="Cancel delete"
+                  aria-label="Cancel delete"
+                  onClick={() => setConfirmingId(null)}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                  >
+                    <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <>
+                {loadingVideoId === video.id ? (
+                  <span className="spinner spinner--xs" aria-label="Loading clip" />
+                ) : (
+                  <StatusBadge status={video.status} />
+                )}
+                <button
+                  type="button"
+                  className="delete-icon-btn"
+                  title={`Delete ${video.filename}`}
+                  aria-label={`Delete ${video.filename}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setConfirmingId(video.id);
+                  }}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path
+                      d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="video-list__meta">
+          <span>{formatTimestamp(video.duration_seconds)}</span>
+          {!isNested ? (
+            <>
+              <span>·</span>
+              <span>{formatCreatedAt(video.created_at)}</span>
+            </>
+          ) : null}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -75,118 +247,62 @@ export function VideoListSidebar({
           </p>
         ) : (
           <ul className="video-list">
-            {videos.map((video) => {
-              const isSelected = video.id === activeVideoId;
-              const isConfirming = confirmingId === video.id;
-              const isDeleting = deletingId === video.id;
+            {entries.map((entry) => {
+              if (entry.type === 'single') {
+                return (
+                  <li key={entry.video.id} className="video-list__row">
+                    {renderVideoCard(entry.video)}
+                  </li>
+                );
+              }
+
+              const hasActiveChild = entry.parts.some((p) => p.id === activeVideoId);
+              const isExpanded = hasActiveChild || !collapsedGroups.has(entry.groupId);
 
               return (
-                <li key={video.id} className="video-list__row">
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    className={`video-list__item ${isSelected ? 'video-list__item--active' : ''}`}
-                    onClick={() => onSelectVideo(video.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        onSelectVideo(video.id);
-                      }
-                    }}
+                <li key={`group-${entry.groupId}`} className="video-group">
+                  <button
+                    type="button"
+                    className={`video-group__header ${
+                      hasActiveChild ? 'video-group__header--active' : ''
+                    }`}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleGroup(entry.groupId)}
                   >
-                    <div className="video-list__top">
-                      <span className="video-list__name" title={video.filename}>
-                        {video.filename}
-                      </span>
-                      <div className="video-list__controls">
-                        {isConfirming ? (
-                          <div
-                            className="video-list__confirm-icons"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              className="confirm-icon-btn confirm-icon-btn--danger"
-                              disabled={isDeleting}
-                              title={`Confirm delete ${video.filename}`}
-                              aria-label={`Confirm delete ${video.filename}`}
-                              onClick={() => void handleDelete(video.id)}
-                            >
-                              {isDeleting ? (
-                                <span className="spinner spinner--btn" aria-hidden="true" />
-                              ) : (
-                                <svg
-                                  width="13"
-                                  height="13"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2.5"
-                                >
-                                  <path
-                                    d="M20 6 9 17l-5-5"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                </svg>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              className="confirm-icon-btn confirm-icon-btn--cancel"
-                              disabled={isDeleting}
-                              title="Cancel delete"
-                              aria-label="Cancel delete"
-                              onClick={() => setConfirmingId(null)}
-                            >
-                              <svg
-                                width="13"
-                                height="13"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.3"
-                              >
-                                <path
-                                  d="M18 6 6 18M6 6l12 12"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            {loadingVideoId === video.id ? (
-                              <span className="spinner spinner--xs" aria-label="Loading clip" />
-                            ) : (
-                              <StatusBadge status={video.status} />
-                            )}
-                            <button
-                              type="button"
-                              className="delete-icon-btn"
-                              title={`Delete ${video.filename}`}
-                              aria-label={`Delete ${video.filename}`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setConfirmingId(video.id);
-                              }}
-                            >
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      className={`video-group__chevron ${
+                        isExpanded ? 'video-group__chevron--open' : ''
+                      }`}
+                    >
+                      <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span className="video-group__name" title={entry.groupName}>
+                      {entry.groupName}
+                    </span>
+                    <span className="video-group__count">{entry.parts.length} parts</span>
+                  </button>
 
-                    <div className="video-list__meta">
-                      <span>{formatTimestamp(video.duration_seconds)}</span>
-                      <span>·</span>
-                      <span>{formatCreatedAt(video.created_at)}</span>
-                    </div>
-                  </div>
+                  {isExpanded ? (
+                    <ul className="video-group__parts">
+                      {entry.parts.map((part) => (
+                        <li key={part.id} className="video-list__row">
+                          {renderVideoCard(
+                            part,
+                            `Part ${part.part_number ?? 1}${
+                              part.total_parts ? ` / ${part.total_parts}` : ''
+                            }`,
+                            true,
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </li>
               );
             })}
