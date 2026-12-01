@@ -5,6 +5,7 @@ export interface SpeciesSightingInput {
   species_label: string;
   count: number;
   bbox?: BoundingBox | null;
+  bboxes?: BoundingBox[] | null;
 }
 
 export interface CreateAnnotationsBatchPayload {
@@ -24,6 +25,7 @@ export interface UpdateAnnotationPayload {
   notes?: string;
   status?: AnnotationStatus;
   bbox?: BoundingBox | null;
+  bboxes?: BoundingBox[] | null;
   clear_bbox?: boolean;
 }
 

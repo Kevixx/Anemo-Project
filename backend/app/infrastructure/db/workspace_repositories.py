@@ -97,6 +97,7 @@ class SqlAlchemyAnnotationRepository:
             count=record.count,
             notes=record.notes,
             bbox=list(record.bbox) if record.bbox is not None else None,
+            bboxes=[list(b) for b in record.bboxes] if record.bboxes else None,
             status=record.status.value,
             source=record.source.value,
             updated_at=record.updated_at,
@@ -122,6 +123,7 @@ class SqlAlchemyAnnotationRepository:
                 count=record.count,
                 notes=record.notes,
                 bbox=list(record.bbox) if record.bbox is not None else None,
+                bboxes=[list(b) for b in record.bboxes] if record.bboxes else None,
                 status=record.status.value,
                 source=record.source.value,
                 updated_at=record.updated_at,
@@ -156,6 +158,7 @@ class SqlAlchemyAnnotationRepository:
             row.count = record.count
             row.notes = record.notes
             row.bbox = list(record.bbox) if record.bbox is not None else None
+            row.bboxes = [list(b) for b in record.bboxes] if record.bboxes else None
             row.status = record.status.value
             row.updated_at = record.updated_at
             self._session.commit()
@@ -204,6 +207,13 @@ class SqlAlchemyAnnotationRepository:
 
     @staticmethod
     def _to_domain(row: AnnotationORM) -> AnnotationRecord:
+        parsed_bboxes: list[tuple[float, float, float, float]] = []
+        if isinstance(row.bboxes, list):
+            for entry in row.bboxes:
+                if isinstance(entry, list) and len(entry) == 4:
+                    parsed_bboxes.append(
+                        (float(entry[0]), float(entry[1]), float(entry[2]), float(entry[3]))
+                    )
         raw_bbox = row.bbox
         parsed_bbox: tuple[float, float, float, float] | None = None
         if isinstance(raw_bbox, list) and len(raw_bbox) == 4:
@@ -213,6 +223,10 @@ class SqlAlchemyAnnotationRepository:
                 float(raw_bbox[2]),
                 float(raw_bbox[3]),
             )
+        if not parsed_bboxes and parsed_bbox is not None:
+            parsed_bboxes = [parsed_bbox]
+        if parsed_bbox is None and parsed_bboxes:
+            parsed_bbox = parsed_bboxes[0]
         return AnnotationRecord(
             id=row.id,
             video_id=row.video_id,
@@ -223,6 +237,7 @@ class SqlAlchemyAnnotationRepository:
             count=row.count,
             notes=row.notes,
             bbox=parsed_bbox,
+            bboxes=tuple(parsed_bboxes),
             status=AnnotationStatus(row.status),
             source=AnnotationSource(row.source),
             updated_at=_ensure_utc(row.updated_at),

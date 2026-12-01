@@ -26,15 +26,16 @@ interface EventTimelinePanelProps {
   selectedAnnotationId: string | null;
   boxColorByAnnotationId: Map<string, string>;
   editRequest: EditAnnotationRequest | null;
-  drawingRowKey: number | null;
+  drawingTargetKey: string | null;
   isInspectingFrame: boolean;
   onInspectCurrentTime: (timestampSeconds: number) => Promise<void>;
   onStartDrawBox: (
-    rowKey: number,
+    targetKey: string,
     speciesLabel: string,
     onDrawn: (bbox: BoundingBox) => void,
   ) => void;
   onCancelDrawBox: () => void;
+  onHoverDraftBoxKey: (boxKey: string | null) => void;
   onDraftBoxesChange: (boxes: LinkedDetection[]) => void;
   onToggleHideEmptyWater: (hide: boolean) => void;
   onSeek: (seconds: number) => void;
@@ -56,11 +57,12 @@ export function EventTimelinePanel({
   selectedAnnotationId,
   boxColorByAnnotationId,
   editRequest,
-  drawingRowKey,
+  drawingTargetKey,
   isInspectingFrame,
   onInspectCurrentTime,
   onStartDrawBox,
   onCancelDrawBox,
+  onHoverDraftBoxKey,
   onDraftBoxesChange,
   onToggleHideEmptyWater,
   onSeek,
@@ -274,11 +276,12 @@ export function EventTimelinePanel({
           editingEvent={editingEvent}
           focusAnnotationId={focusAnnotationId}
           focusNonce={focusNonce}
-          drawingRowKey={drawingRowKey}
+          drawingTargetKey={drawingTargetKey}
           isInspectingFrame={isInspectingFrame}
           onInspectCurrentTime={onInspectCurrentTime}
           onStartDrawBox={onStartDrawBox}
           onCancelDrawBox={onCancelDrawBox}
+          onHoverDraftBoxKey={onHoverDraftBoxKey}
           onDraftBoxesChange={onDraftBoxesChange}
           onDraftRangeChange={onDraftRangeChange}
           onError={setError}

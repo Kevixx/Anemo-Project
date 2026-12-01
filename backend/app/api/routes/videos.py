@@ -136,6 +136,14 @@ def _to_bbox_tuple(bbox: list[float] | None) -> tuple[float, float, float, float
     return (bbox[0], bbox[1], bbox[2], bbox[3])
 
 
+def _to_bbox_list(
+    bboxes: list[list[float]] | None,
+) -> list[tuple[float, float, float, float]] | None:
+    if bboxes is None:
+        return None
+    return [(b[0], b[1], b[2], b[3]) for b in bboxes]
+
+
 @router.post(
     "/{video_id}/annotations",
     response_model=AnnotationResponse,
@@ -155,6 +163,7 @@ def create_video_annotation(
         count=body.count,
         notes=body.notes,
         bbox=_to_bbox_tuple(body.bbox),
+        bboxes=_to_bbox_list(body.bboxes),
     )
     return AnnotationResponse.from_record(record)
 
@@ -176,7 +185,7 @@ def create_video_annotations_batch(
         end_timestamp_seconds=body.end_timestamp_seconds,
         notes=body.notes,
         sightings=[
-            (item.species_label, item.count, _to_bbox_tuple(item.bbox))
+            (item.species_label, item.count, _to_bbox_tuple(item.bbox), _to_bbox_list(item.bboxes))
             for item in body.sightings
         ],
     )

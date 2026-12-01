@@ -1,4 +1,8 @@
 import type { Annotation, BoundingBox, FrameAnalysis } from '../../types/domain';
+import {
+  extractAnnotationOwnBoxes,
+  resolveFrameAnnotationBoxes,
+} from './localizedDetections';
 
 export type TimelineEventKind =
   | 'verified'
@@ -12,6 +16,7 @@ export interface TimelineSighting {
   speciesLabel: string;
   count: number;
   bbox?: BoundingBox | null;
+  bboxes: BoundingBox[];
 }
 
 export interface TimelineEvent {
@@ -101,15 +106,23 @@ function groupAnnotationsByMoment(
     const activeItems = isActive
       ? items.filter((item) => item.status !== 'false_positive')
       : items;
-    const sightings: TimelineSighting[] = activeItems.map((item) => ({
-      id: item.id,
-      speciesLabel: item.species_label,
-      count: item.count,
-      bbox: item.bbox ?? null,
-    }));
+    const linkedFrame = frameId ? frameById.get(frameId) : undefined;
+    const frameBoxMap = linkedFrame
+      ? resolveFrameAnnotationBoxes(linkedFrame, activeItems)
+      : null;
+
+    const sightings: TimelineSighting[] = activeItems.map((item) => {
+      const boxes = frameBoxMap?.get(item.id) ?? extractAnnotationOwnBoxes(item);
+      return {
+        id: item.id,
+        speciesLabel: item.species_label,
+        count: item.count,
+        bbox: boxes[0] ?? null,
+        bboxes: boxes,
+      };
+    });
 
     const firstNote = items.find((item) => item.notes.trim().length > 0)?.notes.trim();
-    const linkedFrame = frameId ? frameById.get(frameId) : undefined;
     const customPrompt =
       typeof linkedFrame?.raw_model_output?.custom_prompt === 'string' &&
       linkedFrame.raw_model_output.custom_prompt.trim().length > 0

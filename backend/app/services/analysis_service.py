@@ -64,7 +64,7 @@ def aggregate_detections_by_species(
                 "species_label": label,
                 "count": max(1, det.count),
                 "notes": [note] if note else [],
-                "bbox": det.bbox,
+                "bboxes": [det.bbox] if det.bbox is not None else [],
             }
             continue
         entry = grouped[key]
@@ -73,18 +73,26 @@ def aggregate_detections_by_species(
         assert isinstance(notes_list, list)
         if note and note not in notes_list:
             notes_list.append(note)
+        bboxes_list = entry["bboxes"]
+        assert isinstance(bboxes_list, list)
+        if det.bbox is not None:
+            bboxes_list.append(det.bbox)
 
     merged: list[DetectedSpecies] = []
     for entry in grouped.values():
         notes_list = entry["notes"]
         assert isinstance(notes_list, list)
+        bboxes_list = entry["bboxes"]
+        assert isinstance(bboxes_list, list)
         combined_notes = "; ".join(notes_list)[:400]
+        box_tuple = tuple(bboxes_list)
         merged.append(
             DetectedSpecies(
                 species_label=str(entry["species_label"]),
                 count=int(entry["count"]),
                 notes=combined_notes,
-                bbox=entry["bbox"],  # type: ignore[arg-type]
+                bbox=box_tuple[0] if box_tuple else None,
+                bboxes=box_tuple,
             )
         )
     return merged
@@ -344,6 +352,8 @@ class AnalysisService:
                         species_label=detection.species_label,
                         count=detection.count,
                         notes=detection.notes,
+                        bbox=detection.bbox,
+                        bboxes=detection.bboxes,
                         status=AnnotationStatus.PREDICTED,
                         source=annotation_source,
                         updated_at=now,

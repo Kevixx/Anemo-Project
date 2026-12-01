@@ -58,6 +58,7 @@ class AnnotationRecord:
     updated_at: datetime
     end_timestamp_seconds: float | None = None
     bbox: tuple[float, float, float, float] | None = None
+    bboxes: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +98,7 @@ class DetectedSpecies:
     count: int
     notes: str
     bbox: tuple[float, float, float, float] | None = None
+    bboxes: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -73,6 +73,17 @@ def _validate_bbox(bbox: list[float] | None) -> list[float] | None:
     return [x1, y1, x2, y2]
 
 
+def _validate_bboxes(bboxes: list[list[float]] | None) -> list[list[float]] | None:
+    if bboxes is None:
+        return None
+    validated: list[list[float]] = []
+    for entry in bboxes:
+        cleaned = _validate_bbox(entry)
+        if cleaned is not None:
+            validated.append(cleaned)
+    return validated
+
+
 class AnnotationCreateRequest(BaseModel):
     frame_analysis_id: UUID | None = None
     timestamp_seconds: float = Field(ge=0.0)
@@ -81,6 +92,7 @@ class AnnotationCreateRequest(BaseModel):
     count: int = Field(default=1, ge=0, le=10000)
     notes: str = Field(default="", max_length=2000)
     bbox: list[float] | None = None
+    bboxes: list[list[float]] | None = None
 
     @model_validator(mode="after")
     def validate_fields(self) -> AnnotationCreateRequest:
@@ -90,6 +102,7 @@ class AnnotationCreateRequest(BaseModel):
         ):
             raise ValueError("end_timestamp_seconds must be >= timestamp_seconds.")
         self.bbox = _validate_bbox(self.bbox)
+        self.bboxes = _validate_bboxes(self.bboxes)
         return self
 
 
@@ -97,10 +110,12 @@ class SpeciesSightingInput(BaseModel):
     species_label: str = Field(min_length=1, max_length=255)
     count: int = Field(default=1, ge=1, le=10000)
     bbox: list[float] | None = None
+    bboxes: list[list[float]] | None = None
 
     @model_validator(mode="after")
     def validate_bbox(self) -> SpeciesSightingInput:
         self.bbox = _validate_bbox(self.bbox)
+        self.bboxes = _validate_bboxes(self.bboxes)
         return self
 
 
@@ -130,11 +145,13 @@ class AnnotationUpdateRequest(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
     status: AnnotationStatus | None = None
     bbox: list[float] | None = None
+    bboxes: list[list[float]] | None = None
     clear_bbox: bool = False
 
     @model_validator(mode="after")
     def validate_bbox(self) -> AnnotationUpdateRequest:
         self.bbox = _validate_bbox(self.bbox)
+        self.bboxes = _validate_bboxes(self.bboxes)
         return self
 
 
@@ -148,12 +165,16 @@ class AnnotationResponse(BaseModel):
     count: int
     notes: str
     bbox: list[float] | None = None
+    bboxes: list[list[float]] = Field(default_factory=list)
     status: AnnotationStatus
     source: AnnotationSource
     updated_at: datetime
 
     @classmethod
     def from_record(cls, record: AnnotationRecord) -> AnnotationResponse:
+        boxes = [list(b) for b in record.bboxes]
+        if not boxes and record.bbox is not None:
+            boxes = [list(record.bbox)]
         return cls(
             id=record.id,
             video_id=record.video_id,
@@ -163,7 +184,8 @@ class AnnotationResponse(BaseModel):
             species_label=record.species_label,
             count=record.count,
             notes=record.notes,
-            bbox=list(record.bbox) if record.bbox is not None else None,
+            bbox=list(record.bbox) if record.bbox is not None else (boxes[0] if boxes else None),
+            bboxes=boxes,
             status=record.status,
             source=record.source,
             updated_at=record.updated_at,

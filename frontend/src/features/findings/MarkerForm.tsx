@@ -20,7 +20,7 @@ interface SightingDraft {
   annotationId: string | null;
   speciesLabel: string;
   count: number;
-  bbox: BoundingBox | null;
+  bboxes: BoundingBox[];
 }
 
 interface MarkerFormProps {
@@ -30,15 +30,16 @@ interface MarkerFormProps {
   editingEvent: TimelineEvent | null;
   focusAnnotationId: string | null;
   focusNonce: number;
-  drawingRowKey: number | null;
+  drawingTargetKey: string | null;
   isInspectingFrame: boolean;
   onInspectCurrentTime: (timestampSeconds: number) => Promise<void>;
   onStartDrawBox: (
-    rowKey: number,
+    targetKey: string,
     speciesLabel: string,
     onDrawn: (bbox: BoundingBox) => void,
   ) => void;
   onCancelDrawBox: () => void;
+  onHoverDraftBoxKey: (boxKey: string | null) => void;
   onDraftBoxesChange: (boxes: LinkedDetection[]) => void;
   onDraftRangeChange: (range: DraftTimeRange | null) => void;
   onError: (message: string | null) => void;
@@ -48,14 +49,14 @@ interface MarkerFormProps {
 
 function buildInitialDrafts(editingEvent: TimelineEvent | null): SightingDraft[] {
   if (!editingEvent || editingEvent.sightings.length === 0) {
-    return [{ key: 1, annotationId: null, speciesLabel: '', count: 1, bbox: null }];
+    return [{ key: 1, annotationId: null, speciesLabel: '', count: 1, bboxes: [] }];
   }
   return editingEvent.sightings.map((item, idx) => ({
     key: idx + 1,
     annotationId: item.id,
     speciesLabel: item.speciesLabel,
     count: item.count,
-    bbox: item.bbox ?? null,
+    bboxes: item.bboxes.length > 0 ? [...item.bboxes] : item.bbox ? [item.bbox] : [],
   }));
 }
 
@@ -66,11 +67,12 @@ export function MarkerForm({
   editingEvent,
   focusAnnotationId,
   focusNonce,
-  drawingRowKey,
+  drawingTargetKey,
   isInspectingFrame,
   onInspectCurrentTime,
   onStartDrawBox,
   onCancelDrawBox,
+  onHoverDraftBoxKey,
   onDraftBoxesChange,
   onDraftRangeChange,
   onError,
@@ -129,17 +131,27 @@ export function MarkerForm({
 
   useEffect(() => {
     const previewBoxes: LinkedDetection[] = [];
-    drafts.forEach((row, idx) => {
-      if (!row.bbox) return;
-      previewBoxes.push({
-        boxId: `draft:${row.key}`,
-        frameId: 'draft',
-        annotationId: row.annotationId,
-        speciesLabel: row.speciesLabel.trim() || `Species ${idx + 1}`,
-        count: Math.max(1, row.count || 1),
-        status: 'verified',
-        bbox: row.bbox,
-        color: BOX_PALETTE[idx % BOX_PALETTE.length],
+    drafts.forEach((row, rowIdx) => {
+      const color = BOX_PALETTE[rowIdx % BOX_PALETTE.length];
+      const label = row.speciesLabel.trim() || `Species ${rowIdx + 1}`;
+      row.bboxes.forEach((bbox, boxIdx) => {
+        const boxKey = row.annotationId
+          ? `${row.annotationId}:${boxIdx}`
+          : `draft:${row.key}:${boxIdx}`;
+        previewBoxes.push({
+          boxId: `draft:${row.key}:${boxIdx}`,
+          boxKey,
+          frameId: 'draft',
+          annotationId: row.annotationId,
+          boxIndex: boxIdx,
+          instanceNumber: boxIdx + 1,
+          totalInstances: row.bboxes.length,
+          speciesLabel: label,
+          count: Math.max(1, row.count || 1),
+          status: 'verified',
+          bbox,
+          color,
+        });
       });
     });
     onDraftBoxesChange(previewBoxes);
@@ -149,15 +161,16 @@ export function MarkerForm({
     () => () => {
       onDraftRangeChange(null);
       onDraftBoxesChange([]);
+      onHoverDraftBoxKey(null);
       onCancelDrawBox();
     },
-    [onDraftRangeChange, onDraftBoxesChange, onCancelDrawBox],
+    [onDraftRangeChange, onDraftBoxesChange, onHoverDraftBoxKey, onCancelDrawBox],
   );
 
   const addSpeciesRow = () => {
     setDrafts((prev) => [
       ...prev,
-      { key: nextKey, annotationId: null, speciesLabel: '', count: 1, bbox: null },
+      { key: nextKey, annotationId: null, speciesLabel: '', count: 1, bboxes: [] },
     ]);
     setNextKey((k) => k + 1);
   };
@@ -166,19 +179,56 @@ export function MarkerForm({
     setDrafts((prev) => (prev.length > 1 ? prev.filter((row) => row.key !== key) : prev));
   };
 
-  const updateSpeciesRow = (key: number, patch: Partial<Omit<SightingDraft, 'key'>>) => {
-    setDrafts((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  const updateSpeciesRow = (key: number, updater: (row: SightingDraft) => SightingDraft) => {
+    setDrafts((prev) => prev.map((row) => (row.key === key ? updater(row) : row)));
+  };
+
+  const setRowCount = (key: number, nextCountRaw: number) => {
+    const nextCount = Math.min(999, Math.max(1, nextCountRaw || 1));
+    updateSpeciesRow(key, (row) => ({
+      ...row,
+      count: nextCount,
+      bboxes: row.bboxes.length > nextCount ? row.bboxes.slice(0, nextCount) : row.bboxes,
+    }));
+  };
+
+  const removeRowBoxAt = (key: number, boxIdx: number) => {
+    onHoverDraftBoxKey(null);
+    updateSpeciesRow(key, (row) => {
+      const nextBoxes = row.bboxes.filter((_b, idx) => idx !== boxIdx);
+      const shouldDecrement = row.count > 1 && row.bboxes.length === row.count;
+      return {
+        ...row,
+        bboxes: nextBoxes,
+        count: shouldDecrement ? Math.max(1, row.count - 1) : row.count,
+      };
+    });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const cleanedDrafts = drafts
-      .map((row) => ({
-        ...row,
-        speciesLabel: row.speciesLabel.trim(),
-        count: Math.max(1, row.count || 1),
-      }))
-      .filter((row) => row.speciesLabel.length > 0);
+
+    // Merge duplicate species labels cleanly into one hierarchical species group
+    const mergedBySpecies = new Map<string, SightingDraft>();
+    for (const row of drafts) {
+      const label = row.speciesLabel.trim();
+      if (!label) continue;
+      const normKey = label.toLowerCase();
+      const count = Math.max(1, row.count || 1, row.bboxes.length);
+      const existing = mergedBySpecies.get(normKey);
+      if (!existing) {
+        mergedBySpecies.set(normKey, {
+          ...row,
+          speciesLabel: label,
+          count,
+          bboxes: [...row.bboxes],
+        });
+      } else {
+        existing.count += count;
+        existing.bboxes = [...existing.bboxes, ...row.bboxes];
+      }
+    }
+    const cleanedDrafts = [...mergedBySpecies.values()];
 
     if (cleanedDrafts.length === 0) {
       onError('Add at least one species name.');
@@ -212,7 +262,7 @@ export function MarkerForm({
           sightings: cleanedDrafts.map((row) => ({
             species_label: row.speciesLabel,
             count: row.count,
-            bbox: row.bbox,
+            bboxes: row.bboxes,
           })),
         });
         onSaved([], created);
@@ -240,8 +290,8 @@ export function MarkerForm({
               species_label: row.speciesLabel,
               count: row.count,
               notes: trimmedNotes,
-              bbox: row.bbox,
-              clear_bbox: row.bbox === null,
+              bboxes: row.bboxes,
+              clear_bbox: row.bboxes.length === 0,
             }),
           ),
         ),
@@ -254,7 +304,7 @@ export function MarkerForm({
               sightings: newToCreate.map((row) => ({
                 species_label: row.speciesLabel,
                 count: row.count,
-                bbox: row.bbox,
+                bboxes: row.bboxes,
               })),
             })
           : Promise.resolve([]),
@@ -392,12 +442,15 @@ export function MarkerForm({
         >
           <span>Species</span>
           <span>Count</span>
-          <span>Box</span>
+          <span>+Box</span>
         </div>
 
         {drafts.map((row, index) => {
-          const isDrawingThisRow = drawingRowKey === row.key;
+          const addTargetKey = `add:${row.key}`;
+          const isDrawingAdd = drawingTargetKey === addTargetKey;
           const rowLabel = row.speciesLabel.trim() || `Species ${index + 1}`;
+          const nextNum = row.bboxes.length + 1;
+
           return (
             <div key={row.key} className="marker-form__species-block">
               <div className="marker-form__species-row">
@@ -414,7 +467,7 @@ export function MarkerForm({
                   placeholder={index === 0 ? 'e.g. Octopus' : 'e.g. Sea Bream'}
                   value={row.speciesLabel}
                   onChange={(event) =>
-                    updateSpeciesRow(row.key, { speciesLabel: event.target.value })
+                    updateSpeciesRow(row.key, (r) => ({ ...r, speciesLabel: event.target.value }))
                   }
                   disabled={isSaving}
                   required={index === 0}
@@ -423,9 +476,7 @@ export function MarkerForm({
                   <button
                     type="button"
                     className="count-stepper__btn"
-                    onClick={() =>
-                      updateSpeciesRow(row.key, { count: Math.max(1, (row.count || 1) - 1) })
-                    }
+                    onClick={() => setRowCount(row.key, (row.count || 1) - 1)}
                     disabled={isSaving || row.count <= 1}
                     aria-label={`Decrease count for species row ${index + 1}`}
                   >
@@ -438,20 +489,14 @@ export function MarkerForm({
                     min={1}
                     max={999}
                     value={row.count}
-                    onChange={(event) =>
-                      updateSpeciesRow(row.key, {
-                        count: Math.min(999, Math.max(1, Number(event.target.value) || 1)),
-                      })
-                    }
+                    onChange={(event) => setRowCount(row.key, Number(event.target.value))}
                     disabled={isSaving}
                     aria-label={`Count for species row ${index + 1}`}
                   />
                   <button
                     type="button"
                     className="count-stepper__btn"
-                    onClick={() =>
-                      updateSpeciesRow(row.key, { count: Math.min(999, (row.count || 1) + 1) })
-                    }
+                    onClick={() => setRowCount(row.key, (row.count || 1) + 1)}
                     disabled={isSaving || row.count >= 999}
                     aria-label={`Increase count for species row ${index + 1}`}
                   >
@@ -462,30 +507,35 @@ export function MarkerForm({
                 <button
                   type="button"
                   className={`marker-form__box-btn ${
-                    isDrawingThisRow
+                    isDrawingAdd
                       ? 'marker-form__box-btn--drawing'
-                      : row.bbox
+                      : row.bboxes.length > 0
                         ? 'marker-form__box-btn--set'
                         : ''
                   }`}
                   onClick={() => {
-                    if (isDrawingThisRow) {
+                    if (isDrawingAdd) {
                       onCancelDrawBox();
                       return;
                     }
-                    onStartDrawBox(row.key, rowLabel, (bbox) => {
-                      updateSpeciesRow(row.key, { bbox });
+                    onStartDrawBox(addTargetKey, `${rowLabel} #${nextNum}`, (bbox) => {
+                      updateSpeciesRow(row.key, (r) => {
+                        const nextBoxes = [...r.bboxes, bbox];
+                        return {
+                          ...r,
+                          bboxes: nextBoxes,
+                          count: Math.max(r.count, nextBoxes.length),
+                        };
+                      });
                     });
                   }}
                   disabled={isSaving}
                   title={
-                    isDrawingThisRow
+                    isDrawingAdd
                       ? 'Cancel drawing box'
-                      : row.bbox
-                        ? `Redraw box on video for ${rowLabel}`
-                        : `Draw box on video for ${rowLabel}`
+                      : `Draw bounding box #${nextNum} for ${rowLabel}`
                   }
-                  aria-label={`Draw bounding box for ${rowLabel}`}
+                  aria-label={`Add bounding box #${nextNum} for ${rowLabel}`}
                 >
                   <svg
                     width="14"
@@ -500,7 +550,7 @@ export function MarkerForm({
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
-                    <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
+                    <path d="M12 8.5v7M8.5 12h7" strokeLinecap="round" />
                   </svg>
                 </button>
 
@@ -517,18 +567,68 @@ export function MarkerForm({
                 ) : null}
               </div>
 
-              {row.bbox ? (
-                <div className="marker-form__box-meta">
-                  <span className="marker-form__box-status">Box placed on frame</span>
-                  <button
-                    type="button"
-                    className="marker-form__box-clear"
-                    disabled={isSaving}
-                    onClick={() => updateSpeciesRow(row.key, { bbox: null })}
-                  >
-                    Clear
-                  </button>
-                </div>
+              {row.bboxes.length > 0 ? (
+                <ul className="marker-form__box-list" aria-label={`Bounding boxes for ${rowLabel}`}>
+                  {row.bboxes.map((_bbox, boxIdx) => {
+                    const redrawKey = `redraw:${row.key}:${boxIdx}`;
+                    const isRedrawing = drawingTargetKey === redrawKey;
+                    const draftBoxKey = row.annotationId
+                      ? `${row.annotationId}:${boxIdx}`
+                      : `draft:${row.key}:${boxIdx}`;
+
+                    return (
+                      <li
+                        key={`${row.key}-box-${boxIdx}`}
+                        className="marker-form__box-item"
+                        onMouseEnter={() => onHoverDraftBoxKey(draftBoxKey)}
+                        onMouseLeave={() => onHoverDraftBoxKey(null)}
+                      >
+                        <span className="marker-form__box-item-label">
+                          <span
+                            className="species-chip__dot"
+                            style={{ background: BOX_PALETTE[index % BOX_PALETTE.length] }}
+                          />
+                          <span>
+                            {rowLabel} #{boxIdx + 1}
+                          </span>
+                        </span>
+                        <div className="marker-form__box-item-actions">
+                          <button
+                            type="button"
+                            className={`marker-form__box-link ${
+                              isRedrawing ? 'marker-form__box-link--active' : ''
+                            }`}
+                            disabled={isSaving}
+                            onClick={() => {
+                              if (isRedrawing) {
+                                onCancelDrawBox();
+                                return;
+                              }
+                              onStartDrawBox(redrawKey, `${rowLabel} #${boxIdx + 1}`, (nextBox) => {
+                                updateSpeciesRow(row.key, (r) => ({
+                                  ...r,
+                                  bboxes: r.bboxes.map((b, i) => (i === boxIdx ? nextBox : b)),
+                                }));
+                              });
+                            }}
+                          >
+                            {isRedrawing ? 'Drawing…' : 'Redraw'}
+                          </button>
+                          <button
+                            type="button"
+                            className="marker-form__box-clear"
+                            disabled={isSaving}
+                            title={`Remove box #${boxIdx + 1}`}
+                            aria-label={`Remove ${rowLabel} box #${boxIdx + 1}`}
+                            onClick={() => removeRowBoxAt(row.key, boxIdx)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               ) : null}
             </div>
           );

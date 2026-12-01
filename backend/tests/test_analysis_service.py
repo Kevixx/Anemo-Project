@@ -229,3 +229,5 @@ def test_duplicate_species_aggregate_counts_while_keeping_individual_bboxes() ->
         ("Octopus", 1),
         ("fish", 3),
     }
+    fish_ann = next(ann for ann in annotations if ann.species_label == "fish")
+    assert len(fish_ann.bboxes) == 3

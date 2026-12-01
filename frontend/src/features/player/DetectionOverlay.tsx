@@ -10,19 +10,21 @@ interface DetectionOverlayProps {
   rawDetections?: LocalizedDetection[];
   compact?: boolean;
   hoveredAnnotationId?: string | null;
-  selectedAnnotationId?: string | null;
+  hoveredBoxKey?: string | null;
+  selectedBoxKey?: string | null;
   busyAnnotationId?: string | null;
-  onHoverAnnotation?: (annotationId: string | null) => void;
-  onSelectAnnotation?: (annotationId: string | null) => void;
+  onHoverBox?: (boxKey: string | null, annotationId: string | null) => void;
+  onSelectBox?: (boxKey: string | null, annotationId: string | null) => void;
   onVerifyAnnotation?: (annotationId: string) => void;
   onEditAnnotation?: (annotationId: string) => void;
-  onDismissAnnotation?: (annotationId: string) => void;
-  onUpdateAnnotationBox?: (annotationId: string, bbox: BoundingBox) => void;
+  onRemoveBox?: (annotationId: string, boxIndex: number) => void;
+  onUpdateAnnotationBox?: (annotationId: string, boxIndex: number, bbox: BoundingBox) => void;
 }
 
 interface ActiveBoxDrag {
   boxId: string;
   annotationId: string;
+  boxIndex: number;
   handle: BoxDragHandle;
   startClientX: number;
   startClientY: number;
@@ -38,13 +40,14 @@ export function DetectionOverlay({
   rawDetections,
   compact = false,
   hoveredAnnotationId = null,
-  selectedAnnotationId = null,
+  hoveredBoxKey = null,
+  selectedBoxKey = null,
   busyAnnotationId = null,
-  onHoverAnnotation,
-  onSelectAnnotation,
+  onHoverBox,
+  onSelectBox,
   onVerifyAnnotation,
   onEditAnnotation,
-  onDismissAnnotation,
+  onRemoveBox,
   onUpdateAnnotationBox,
 }: DetectionOverlayProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -55,8 +58,12 @@ export function DetectionOverlay({
     detections ??
     (rawDetections ?? []).map((det, idx) => ({
       boxId: `raw:${idx}`,
+      boxKey: `raw:${idx}`,
       frameId: 'raw',
       annotationId: null,
+      boxIndex: idx,
+      instanceNumber: 1,
+      totalInstances: 1,
       speciesLabel: det.species_label,
       count: det.count,
       notes: det.notes,
@@ -67,9 +74,8 @@ export function DetectionOverlay({
 
   if (items.length === 0) return null;
 
-  const interactive = !compact && Boolean(onSelectAnnotation);
-  const focusId = hoveredAnnotationId ?? selectedAnnotationId;
-  const shownToolbarFor = new Set<string>();
+  const interactive = !compact && Boolean(onSelectBox);
+  const hasAnyFocus = Boolean(hoveredBoxKey || hoveredAnnotationId || selectedBoxKey);
 
   const startDrag = (
     event: ReactPointerEvent<HTMLElement>,
@@ -82,6 +88,7 @@ export function DetectionOverlay({
     setDrag({
       boxId: item.boxId,
       annotationId: item.annotationId,
+      boxIndex: item.boxIndex,
       handle,
       startClientX: event.clientX,
       startClientY: event.clientY,
@@ -116,7 +123,11 @@ export function DetectionOverlay({
     setDrag(null);
     if (completed.moved) {
       suppressNextClickRef.current = true;
-      onUpdateAnnotationBox?.(completed.annotationId, completed.currentBox);
+      onUpdateAnnotationBox?.(
+        completed.annotationId,
+        completed.boxIndex,
+        completed.currentBox,
+      );
     }
   };
 
@@ -129,22 +140,14 @@ export function DetectionOverlay({
       {items.map((item) => {
         const isDraggingThis = drag?.boxId === item.boxId;
         const [x1, y1, x2, y2] = isDraggingThis ? drag.currentBox : item.bbox;
-        const isMatchedFocus =
-          Boolean(focusId) && item.annotationId !== null && item.annotationId === focusId;
-        const isDimmed = Boolean(focusId) && !isMatchedFocus;
-        const isSelected =
-          Boolean(selectedAnnotationId) &&
-          item.annotationId !== null &&
-          item.annotationId === selectedAnnotationId;
 
-        const showToolbar =
-          interactive &&
-          isSelected &&
-          item.annotationId !== null &&
-          !shownToolbarFor.has(item.annotationId);
-        if (showToolbar && item.annotationId) {
-          shownToolbarFor.add(item.annotationId);
-        }
+        const isSelected = Boolean(selectedBoxKey) && item.boxKey === selectedBoxKey;
+        const isMatchedFocus = hoveredBoxKey
+          ? item.boxKey === hoveredBoxKey
+          : hoveredAnnotationId
+            ? item.annotationId === hoveredAnnotationId
+            : isSelected;
+        const isDimmed = hasAnyFocus && !isMatchedFocus;
 
         const canEditBorders =
           interactive && isSelected && item.annotationId !== null && Boolean(onUpdateAnnotationBox);
@@ -159,8 +162,13 @@ export function DetectionOverlay({
           height: `${(y2 - y1) * 100}%`,
           ['--box-color' as string]: item.color,
         };
+
         const labelText =
-          item.count > 1 ? `${item.speciesLabel} x${item.count}` : item.speciesLabel;
+          item.totalInstances > 1
+            ? `${item.speciesLabel} #${item.instanceNumber}`
+            : item.count > 1
+              ? `${item.speciesLabel} x${item.count}`
+              : item.speciesLabel;
 
         return (
           <div
@@ -182,11 +190,11 @@ export function DetectionOverlay({
               .join(' ')}
             style={style}
             onMouseEnter={
-              interactive && item.annotationId && !drag
-                ? () => onHoverAnnotation?.(item.annotationId)
+              interactive && !drag
+                ? () => onHoverBox?.(item.boxKey, item.annotationId)
                 : undefined
             }
-            onMouseLeave={interactive && !drag ? () => onHoverAnnotation?.(null) : undefined}
+            onMouseLeave={interactive && !drag ? () => onHoverBox?.(null, null) : undefined}
             onPointerDown={
               canEditBorders ? (event) => startDrag(event, item, 'move') : undefined
             }
@@ -201,9 +209,11 @@ export function DetectionOverlay({
                       return;
                     }
                     if (!item.annotationId) return;
-                    onSelectAnnotation?.(
-                      selectedAnnotationId === item.annotationId ? null : item.annotationId,
-                    );
+                    if (isSelected) {
+                      onSelectBox?.(null, null);
+                    } else {
+                      onSelectBox?.(item.boxKey, item.annotationId);
+                    }
                   }
                 : undefined
             }
@@ -214,9 +224,11 @@ export function DetectionOverlay({
                       event.preventDefault();
                       event.stopPropagation();
                       if (!item.annotationId) return;
-                      onSelectAnnotation?.(
-                        selectedAnnotationId === item.annotationId ? null : item.annotationId,
-                      );
+                      if (isSelected) {
+                        onSelectBox?.(null, null);
+                      } else {
+                        onSelectBox?.(item.boxKey, item.annotationId);
+                      }
                     }
                   }
                 : undefined
@@ -256,7 +268,7 @@ export function DetectionOverlay({
                   <span>{labelText}</span>
                 </span>
 
-                {showToolbar && item.annotationId ? (
+                {interactive && isSelected && item.annotationId ? (
                   <div
                     className="detection-box__actions"
                     onClick={(event) => event.stopPropagation()}
@@ -312,14 +324,22 @@ export function DetectionOverlay({
                       </button>
                     ) : null}
 
-                    {onDismissAnnotation ? (
+                    {onRemoveBox ? (
                       <button
                         type="button"
                         className="box-action-btn box-action-btn--danger"
                         disabled={isBusy}
-                        title={`Dismiss ${item.speciesLabel}`}
-                        aria-label={`Dismiss ${item.speciesLabel}`}
-                        onClick={() => onDismissAnnotation(item.annotationId!)}
+                        title={
+                          item.totalInstances > 1
+                            ? `Remove ${labelText}`
+                            : `Dismiss ${item.speciesLabel}`
+                        }
+                        aria-label={
+                          item.totalInstances > 1
+                            ? `Remove ${labelText}`
+                            : `Dismiss ${item.speciesLabel}`
+                        }
+                        onClick={() => onRemoveBox(item.annotationId!, item.boxIndex)}
                       >
                         <svg
                           width="11"

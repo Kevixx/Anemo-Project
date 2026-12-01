@@ -22,6 +22,9 @@ def ensure_schema_columns(engine: Engine) -> None:
     if "bbox" not in existing_cols:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE annotations ADD COLUMN bbox JSON"))
+    if "bboxes" not in existing_cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE annotations ADD COLUMN bboxes JSON"))
 
 
 def normalize_database_url(url: str) -> str:

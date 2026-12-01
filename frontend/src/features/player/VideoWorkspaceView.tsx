@@ -21,7 +21,9 @@ import { DetectionOverlay } from './DetectionOverlay';
 import { formatCreatedAt, formatPreciseTimestamp, formatTimestamp } from './formatters';
 import {
   buildColorMapByAnnotationId,
+  extractAnnotationOwnBoxes,
   findActiveLinkedDetections,
+  resolveFrameAnnotationBoxes,
 } from './localizedDetections';
 import type { LinkedDetection } from './localizedDetections';
 import { PlayerControls } from './PlayerControls';
@@ -58,14 +60,16 @@ export function VideoWorkspaceView({
   const [hideEmptyWater, setHideEmptyWater] = useState(true);
   const [showBoxes, setShowBoxes] = useState(true);
   const [hoveredAnnotationId, setHoveredAnnotationId] = useState<string | null>(null);
+  const [hoveredBoxKey, setHoveredBoxKey] = useState<string | null>(null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
+  const [selectedBoxKey, setSelectedBoxKey] = useState<string | null>(null);
   const [busyBoxAnnotationId, setBusyBoxAnnotationId] = useState<string | null>(null);
   const [boxActionError, setBoxActionError] = useState<string | null>(null);
   const [editRequest, setEditRequest] = useState<{ annotationId: string; nonce: number } | null>(
     null,
   );
   const [boxDrawSession, setBoxDrawSession] = useState<{
-    rowKey: number;
+    targetKey: string;
     label: string;
     onComplete: (bbox: BoundingBox) => void;
   } | null>(null);
@@ -124,12 +128,13 @@ export function VideoWorkspaceView({
   }, [activeDetections, draftBoxes]);
 
   const handleStartDrawBox = useCallback(
-    (rowKey: number, label: string, onDrawn: (bbox: BoundingBox) => void) => {
+    (targetKey: string, label: string, onDrawn: (bbox: BoundingBox) => void) => {
       player.pause();
       setShowBoxes(true);
       setSelectedAnnotationId(null);
+      setSelectedBoxKey(null);
       setBoxDrawSession({
-        rowKey,
+        targetKey,
         label,
         onComplete: (bbox) => {
           onDrawn(bbox);
@@ -180,10 +185,28 @@ export function VideoWorkspaceView({
     void runInspectFrame(player.currentTime, inspectPrompt);
   };
 
-  const handleBoxSelect = (annotationId: string | null) => {
-    if (annotationId && player.isPlaying) {
+  const getAnnotationCurrentBoxes = (annotationId: string): BoundingBox[] => {
+    const ann = annotations.find((item) => item.id === annotationId);
+    if (!ann) return [];
+    const own = extractAnnotationOwnBoxes(ann);
+    if (own.length > 0) return own;
+    const frame = ann.frame_analysis_id
+      ? frame_analyses.find((f) => f.id === ann.frame_analysis_id)
+      : frame_analyses.find((f) => Math.abs(f.timestamp_seconds - ann.timestamp_seconds) <= 0.05);
+    if (!frame) return [];
+    return resolveFrameAnnotationBoxes(frame, annotations).get(annotationId) ?? [];
+  };
+
+  const handleBoxHover = (boxKey: string | null, annotationId: string | null) => {
+    setHoveredBoxKey(boxKey);
+    setHoveredAnnotationId(annotationId);
+  };
+
+  const handleBoxSelect = (boxKey: string | null, annotationId: string | null) => {
+    if (boxKey && player.isPlaying) {
       player.pause();
     }
+    setSelectedBoxKey(boxKey);
     setSelectedAnnotationId(annotationId);
   };
 
@@ -196,6 +219,7 @@ export function VideoWorkspaceView({
       setShowBoxes(true);
     }
     setSelectedAnnotationId(annotationId);
+    setSelectedBoxKey(annotationId ? `${annotationId}:0` : null);
   };
 
   const handleBoxStatusUpdate = async (annotationId: string, status: AnnotationStatus) => {
@@ -206,6 +230,7 @@ export function VideoWorkspaceView({
       onAnnotationsSynced([], [updated]);
       if (status === 'false_positive' && selectedAnnotationId === annotationId) {
         setSelectedAnnotationId(null);
+        setSelectedBoxKey(null);
       }
     } catch (err) {
       setBoxActionError(err instanceof Error ? err.message : 'Unable to update detection label.');
@@ -220,14 +245,48 @@ export function VideoWorkspaceView({
     setEditRequest({ annotationId, nonce: Date.now() });
   };
 
-  const handleBoxResize = async (annotationId: string, bbox: BoundingBox) => {
+  const handleBoxResize = async (annotationId: string, boxIndex: number, bbox: BoundingBox) => {
+    const existingBoxes = getAnnotationCurrentBoxes(annotationId);
+    const nextBoxes =
+      existingBoxes.length > boxIndex
+        ? existingBoxes.map((b, idx) => (idx === boxIndex ? bbox : b))
+        : [...existingBoxes, bbox];
+
     setBusyBoxAnnotationId(annotationId);
     setBoxActionError(null);
     try {
-      const updated = await updateAnnotation(annotationId, { bbox });
+      const updated = await updateAnnotation(annotationId, { bboxes: nextBoxes });
       onAnnotationsSynced([], [updated]);
     } catch (err) {
       setBoxActionError(err instanceof Error ? err.message : 'Unable to save bounding box.');
+    } finally {
+      setBusyBoxAnnotationId(null);
+    }
+  };
+
+  const handleRemoveSingleBox = async (annotationId: string, boxIndex: number) => {
+    const ann = annotations.find((item) => item.id === annotationId);
+    if (!ann) return;
+    const existingBoxes = getAnnotationCurrentBoxes(annotationId);
+    if (existingBoxes.length <= 1) {
+      await handleBoxStatusUpdate(annotationId, 'false_positive');
+      return;
+    }
+
+    const nextBoxes = existingBoxes.filter((_b, idx) => idx !== boxIndex);
+    const nextCount = Math.max(1, ann.count > nextBoxes.length ? ann.count - 1 : nextBoxes.length);
+
+    setBusyBoxAnnotationId(annotationId);
+    setBoxActionError(null);
+    try {
+      const updated = await updateAnnotation(annotationId, {
+        bboxes: nextBoxes,
+        count: nextCount,
+      });
+      onAnnotationsSynced([], [updated]);
+      setSelectedBoxKey(null);
+    } catch (err) {
+      setBoxActionError(err instanceof Error ? err.message : 'Unable to remove bounding box.');
     } finally {
       setBusyBoxAnnotationId(null);
     }
@@ -351,6 +410,7 @@ export function VideoWorkspaceView({
               onClick={() => {
                 if (!player.isMediaReady) return;
                 setSelectedAnnotationId(null);
+                setSelectedBoxKey(null);
                 player.togglePlay();
               }}
             >
@@ -370,14 +430,17 @@ export function VideoWorkspaceView({
                   <DetectionOverlay
                     detections={displayedDetections}
                     hoveredAnnotationId={hoveredAnnotationId}
-                    selectedAnnotationId={selectedAnnotationId}
+                    hoveredBoxKey={hoveredBoxKey}
+                    selectedBoxKey={selectedBoxKey}
                     busyAnnotationId={busyBoxAnnotationId}
-                    onHoverAnnotation={boxDrawSession ? undefined : setHoveredAnnotationId}
-                    onSelectAnnotation={boxDrawSession ? undefined : handleBoxSelect}
+                    onHoverBox={boxDrawSession ? undefined : handleBoxHover}
+                    onSelectBox={boxDrawSession ? undefined : handleBoxSelect}
                     onVerifyAnnotation={(id) => void handleBoxStatusUpdate(id, 'verified')}
                     onEditAnnotation={handleBoxEdit}
-                    onDismissAnnotation={(id) => void handleBoxStatusUpdate(id, 'false_positive')}
-                    onUpdateAnnotationBox={(id, bbox) => void handleBoxResize(id, bbox)}
+                    onRemoveBox={(id, idx) => void handleRemoveSingleBox(id, idx)}
+                    onUpdateAnnotationBox={(id, idx, bbox) =>
+                      void handleBoxResize(id, idx, bbox)
+                    }
                   />
                 ) : null}
                 {player.isMediaReady && boxDrawSession ? (
@@ -451,6 +514,7 @@ export function VideoWorkspaceView({
                 setIsInspectOpen((open) => !open);
                 setInspectError(null);
               }}
+              onSeek={player.seekTo}
               onStepBy={player.stepBy}
               onJumpPreviousEvent={() => {
                 if (prevEvent) player.seekTo(prevEvent.timestampSeconds);
@@ -550,11 +614,12 @@ export function VideoWorkspaceView({
           selectedAnnotationId={selectedAnnotationId}
           boxColorByAnnotationId={boxColorByAnnotationId}
           editRequest={editRequest}
-          drawingRowKey={boxDrawSession?.rowKey ?? null}
+          drawingTargetKey={boxDrawSession?.targetKey ?? null}
           isInspectingFrame={isInspectingFrame}
           onInspectCurrentTime={(ts) => runInspectFrame(ts)}
           onStartDrawBox={handleStartDrawBox}
           onCancelDrawBox={handleCancelDrawBox}
+          onHoverDraftBoxKey={setHoveredBoxKey}
           onDraftBoxesChange={setDraftBoxes}
           onToggleHideEmptyWater={setHideEmptyWater}
           onSeek={player.seekTo}

@@ -1,4 +1,6 @@
-import { formatPreciseTimestamp } from "./formatters";
+import { useState } from "react";
+
+import { formatPreciseTimestamp, parseTimestampInput } from "./formatters";
 
 interface PlayerControlsProps {
   isPlaying: boolean;
@@ -16,6 +18,7 @@ interface PlayerControlsProps {
   onToggleMute: () => void;
   onToggleBoxes: () => void;
   onToggleInspect: () => void;
+  onSeek: (seconds: number) => void;
   onStepBy: (deltaSeconds: number) => void;
   onJumpPreviousEvent: () => void;
   onJumpNextEvent: () => void;
@@ -40,11 +43,27 @@ export function PlayerControls({
   onToggleMute,
   onToggleBoxes,
   onToggleInspect,
+  onSeek,
   onStepBy,
   onJumpPreviousEvent,
   onJumpNextEvent,
   onChangePlaybackRate,
 }: PlayerControlsProps) {
+  const [isEditingTime, setIsEditingTime] = useState(false);
+  const [timeDraft, setTimeDraft] = useState("");
+
+  const startEditingTime = () => {
+    setTimeDraft(formatPreciseTimestamp(currentTime));
+    setIsEditingTime(true);
+  };
+
+  const commitTimeDraft = () => {
+    const parsed = parseTimestampInput(timeDraft, duration > 0 ? duration : undefined);
+    setIsEditingTime(false);
+    if (parsed !== null) {
+      onSeek(parsed);
+    }
+  };
   return (
     <div className="player-controls">
       <div className="player-controls__left">
@@ -190,9 +209,37 @@ export function PlayerControls({
 
       <div className="player-controls__right">
         <span className="timestamp-readout">
-          <span className="timestamp-readout__current">
-            {formatPreciseTimestamp(currentTime)}
-          </span>
+          {isEditingTime ? (
+            <input
+              type="text"
+              className="timestamp-readout__input"
+              value={timeDraft}
+              autoFocus
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => setTimeDraft(event.target.value)}
+              onBlur={commitTimeDraft}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitTimeDraft();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  setIsEditingTime(false);
+                }
+              }}
+              aria-label="Jump to exact timestamp"
+            />
+          ) : (
+            <button
+              type="button"
+              className="timestamp-readout__btn"
+              onClick={startEditingTime}
+              title="Click to enter exact second (e.g. 3.6 or 00:03.6)"
+              aria-label="Jump to exact timestamp"
+            >
+              {formatPreciseTimestamp(currentTime)}
+            </button>
+          )}
           <span className="timestamp-readout__sep">/</span>
           <span className="timestamp-readout__total">
             {formatPreciseTimestamp(duration)}

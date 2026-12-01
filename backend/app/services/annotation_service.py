@@ -8,6 +8,20 @@ from app.domain.enums import AnnotationSource, AnnotationStatus
 from app.domain.interfaces import AnnotationRepository, VideoRepository
 from app.exceptions import DomainError, NotFoundError
 
+BBox = tuple[float, float, float, float]
+
+
+def _resolve_boxes(
+    bbox: BBox | None,
+    bboxes: list[BBox] | None,
+) -> tuple[BBox | None, tuple[BBox, ...]]:
+    if bboxes is not None:
+        cleaned = tuple(bboxes)
+        return (cleaned[0] if cleaned else None), cleaned
+    if bbox is not None:
+        return bbox, (bbox,)
+    return None, ()
+
 
 class AnnotationService:
     def __init__(
@@ -28,10 +42,12 @@ class AnnotationService:
         species_label: str,
         count: int,
         notes: str,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: BBox | None = None,
+        bboxes: list[BBox] | None = None,
         frame_analysis_id: UUID | None = None,
     ) -> AnnotationRecord:
         self._ensure_video_exists(video_id)
+        primary_box, box_list = _resolve_boxes(bbox, bboxes)
         record = self._build_biologist_record(
             video_id=video_id,
             frame_analysis_id=frame_analysis_id,
@@ -40,7 +56,8 @@ class AnnotationService:
             species_label=species_label,
             count=count,
             notes=notes,
-            bbox=bbox,
+            bbox=primary_box,
+            bboxes=box_list,
             now=datetime.now(UTC),
         )
         return self._annotation_repository.create(record)
@@ -52,25 +69,28 @@ class AnnotationService:
         timestamp_seconds: float,
         end_timestamp_seconds: float | None,
         notes: str,
-        sightings: list[tuple[str, int, tuple[float, float, float, float] | None]],
+        sightings: list[tuple[str, int, BBox | None, list[BBox] | None]],
         frame_analysis_id: UUID | None = None,
     ) -> list[AnnotationRecord]:
         self._ensure_video_exists(video_id)
         now = datetime.now(UTC)
-        records = [
-            self._build_biologist_record(
-                video_id=video_id,
-                frame_analysis_id=frame_analysis_id,
-                timestamp_seconds=timestamp_seconds,
-                end_timestamp_seconds=end_timestamp_seconds,
-                species_label=species_label,
-                count=count,
-                notes=notes,
-                bbox=bbox,
-                now=now,
+        records: list[AnnotationRecord] = []
+        for species_label, count, bbox, bboxes in sightings:
+            primary_box, box_list = _resolve_boxes(bbox, bboxes)
+            records.append(
+                self._build_biologist_record(
+                    video_id=video_id,
+                    frame_analysis_id=frame_analysis_id,
+                    timestamp_seconds=timestamp_seconds,
+                    end_timestamp_seconds=end_timestamp_seconds,
+                    species_label=species_label,
+                    count=count,
+                    notes=notes,
+                    bbox=primary_box,
+                    bboxes=box_list,
+                    now=now,
+                )
             )
-            for species_label, count, bbox in sightings
-        ]
         return self._annotation_repository.create_many(records)
 
     def update_annotation(
@@ -84,7 +104,8 @@ class AnnotationService:
         count: int | None = None,
         notes: str | None = None,
         status: AnnotationStatus | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
+        bbox: BBox | None = None,
+        bboxes: list[BBox] | None = None,
         clear_bbox: bool = False,
     ) -> AnnotationRecord:
         existing = self._annotation_repository.get_by_id(annotation_id)
@@ -120,7 +141,18 @@ class AnnotationService:
                 else None
             )
 
-        next_bbox = None if clear_bbox else (bbox if bbox is not None else existing.bbox)
+        if clear_bbox:
+            next_bbox: BBox | None = None
+            next_bboxes: tuple[BBox, ...] = ()
+        elif bboxes is not None:
+            next_bboxes = tuple(bboxes)
+            next_bbox = next_bboxes[0] if next_bboxes else None
+        elif bbox is not None:
+            next_bbox = bbox
+            next_bboxes = (bbox,)
+        else:
+            next_bbox = existing.bbox
+            next_bboxes = existing.bboxes
 
         updated = AnnotationRecord(
             id=existing.id,
@@ -134,6 +166,7 @@ class AnnotationService:
             count=count if count is not None else existing.count,
             notes=notes.strip() if notes is not None else existing.notes,
             bbox=next_bbox,
+            bboxes=next_bboxes,
             status=status if status is not None else existing.status,
             source=existing.source,
             updated_at=datetime.now(UTC),
@@ -165,7 +198,8 @@ class AnnotationService:
         species_label: str,
         count: int,
         notes: str,
-        bbox: tuple[float, float, float, float] | None,
+        bbox: BBox | None,
+        bboxes: tuple[BBox, ...],
         now: datetime,
     ) -> AnnotationRecord:
         start = round(timestamp_seconds, 2)
@@ -184,6 +218,7 @@ class AnnotationService:
             count=count,
             notes=notes.strip(),
             bbox=bbox,
+            bboxes=bboxes,
             status=AnnotationStatus.VERIFIED,
             source=AnnotationSource.BIOLOGIST,
             updated_at=now,

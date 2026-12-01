@@ -545,8 +545,8 @@ button {
 }
 
 .btn--sm {
-  height: 32px;
-  padding: 0 11px;
+  height: 34px;
+  padding: 0 12px;
   font-size: 0.78rem;
 }
 
@@ -642,12 +642,13 @@ button {
 .form-input {
   width: 100%;
   min-width: 0;
-  padding: 8px 10px;
+  height: 34px;
+  padding: 0 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--bg-deep);
   color: var(--text-primary);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
@@ -1094,7 +1095,7 @@ button {
 }
 
 .scan-bar__controls .rate-group {
-  height: 32px;
+  height: 34px;
   align-items: center;
 }
 
@@ -1110,7 +1111,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 34px;
 }
 
 .interval-picker__label {
@@ -1543,12 +1544,12 @@ button {
 
 .chat-composer__input {
   flex: 1;
-  height: 36px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 11px;
 }
 
 .chat-composer__send {
-  height: 36px;
+  height: 34px;
   padding: 0 13px;
 }
 
@@ -1631,9 +1632,9 @@ button {
 
 .inspect-bar__input {
   flex: 1;
-  height: 32px;
+  height: 34px;
   padding: 0 11px;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
 }
 
 .inspect-result {
@@ -2305,6 +2306,42 @@ button {
   font-weight: 600;
 }
 
+.timestamp-readout__btn {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 5px;
+  cursor: text;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+
+.timestamp-readout__btn:hover {
+  background: var(--bg-deep);
+  border-color: var(--border-default);
+}
+
+.timestamp-readout__input {
+  width: 64px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--accent);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
 .timestamp-readout__sep,
 .timestamp-readout__total {
   color: var(--text-muted);
@@ -2513,7 +2550,7 @@ button {
 
 .marker-form__box-btn {
   width: 34px;
-  height: 35px;
+  height: 34px;
   padding: 0;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
@@ -2543,24 +2580,72 @@ button {
   color: var(--text-on-accent);
 }
 
-.marker-form__box-meta {
+.marker-form__box-list {
+  list-style: none;
+  margin: 2px 0 2px 10px;
+  padding: 0 0 0 10px;
+  border-left: 1.5px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.marker-form__box-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.7rem;
-  padding: 0 2px;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  transition: border-color 110ms ease, background 110ms ease;
 }
 
-.marker-form__box-status {
-  color: var(--success);
+.marker-form__box-item:hover {
+  border-color: var(--border-focus);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.marker-form__box-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.marker-form__box-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.marker-form__box-link {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.7rem;
   font-weight: 600;
+  padding: 0;
+}
+
+.marker-form__box-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.marker-form__box-link--active {
+  color: var(--warning);
 }
 
 .marker-form__box-clear {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.85rem;
+  line-height: 1;
   padding: 0 2px;
 }
 
@@ -2573,7 +2658,7 @@ button {
   grid-template-columns: 26px 32px 26px;
   align-items: center;
   width: 86px;
-  height: 35px;
+  height: 34px;
   flex-shrink: 0;
   background: var(--bg-deep);
   border: 1px solid var(--border-default);
@@ -2639,7 +2724,7 @@ button {
 
 .marker-form__remove {
   width: 28px;
-  height: 32px;
+  height: 34px;
   flex-shrink: 0;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;

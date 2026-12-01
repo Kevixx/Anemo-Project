@@ -27,6 +27,11 @@ def update_annotation(
         if body.bbox is not None
         else None
     )
+    bboxes_list = (
+        [(b[0], b[1], b[2], b[3]) for b in body.bboxes]
+        if body.bboxes is not None
+        else None
+    )
     record = service.update_annotation(
         annotation_id=annotation_id,
         timestamp_seconds=body.timestamp_seconds,
@@ -37,6 +42,7 @@ def update_annotation(
         notes=body.notes,
         status=body.status,
         bbox=bbox_tuple,
+        bboxes=bboxes_list,
         clear_bbox=body.clear_bbox,
     )
     return AnnotationResponse.from_record(record)

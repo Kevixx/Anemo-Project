@@ -57,6 +57,7 @@ export interface Annotation {
   count: number;
   notes: string;
   bbox?: BoundingBox | null;
+  bboxes?: BoundingBox[];
   status: AnnotationStatus;
   source: AnnotationSource;
   updated_at: string;

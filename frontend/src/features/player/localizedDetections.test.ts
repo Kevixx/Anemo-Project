@@ -175,4 +175,32 @@ describe('localizedDetections', () => {
     const atF2 = findActiveLinkedDetections([frame1, frame2], annotations, 1.9, colors);
     expect(atF2.map((d) => d.speciesLabel)).toEqual(['crab']);
   });
+
+  it('numbers multiple individual boxes under one species annotation as #1 and #2', () => {
+    const multiFish: Annotation[] = [
+      makeAnnotation({
+        id: 'ann-fish',
+        frame_analysis_id: null,
+        timestamp_seconds: 4.0,
+        species_label: 'fish',
+        count: 2,
+        status: 'verified',
+        source: 'biologist',
+        bboxes: [
+          [0.1, 0.2, 0.3, 0.4],
+          [0.6, 0.3, 0.85, 0.6],
+        ],
+      }),
+    ];
+
+    const colors = buildColorMapByAnnotationId([], multiFish);
+    const active = findActiveLinkedDetections([], multiFish, 4.0, colors);
+    expect(active).toHaveLength(2);
+    expect(active[0]?.instanceNumber).toBe(1);
+    expect(active[0]?.totalInstances).toBe(2);
+    expect(active[0]?.boxKey).toBe('ann-fish:0');
+    expect(active[1]?.instanceNumber).toBe(2);
+    expect(active[1]?.boxKey).toBe('ann-fish:1');
+    expect(active[0]?.color).toBe(active[1]?.color);
+  });
 });
