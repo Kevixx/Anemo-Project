@@ -65,7 +65,10 @@ I used AI coding tools (Antigravity) to accelerate scaffolding—clean FastAPI l
 ## Architecture & Flow Diagrams
 
 - [System Architecture](diagrams/architecture.mmd) — Vercel, Railway, Supabase, and Featherless.ai (swappable to local Ollama/vLLM) boundaries
-- [Domain & Database Model](diagrams/domain_model.mmd) — `Video` (with multi-part groups), `FrameAnalysis`, `Annotation` (`bboxes`), and `ChatMessage`
+- [Domain Model](diagrams/domain_model.mmd) — storage-agnostic business entities, value objects (`BoundingBox`), domain behaviors, and enums
+- [Backend Class Diagram](diagrams/backend_class_diagram.mmd) — Clean Architecture / SOLID wiring (`Services → Domain Protocols ← Infrastructure Adapters`)
+- [Frontend Component & Module Diagram](diagrams/frontend_class_diagram.mmd) — React UI shell, workspace views, state hooks, pure domain helpers, and typed API services
+- [Database Schema (ERD)](diagrams/database_schema.mmd) — PostgreSQL tables, keys, `jsonb` columns, and multi-part grouping fields
 - [Auth & Multi-Part Upload Sequence](diagrams/us_1_1_video_upload_sequence.mmd) — JWT sign-in, ≤50 MB direct upload, and 50–500 MB parallel atomic auto-split
 - [Interactive ML Scan, Frame Inspect & Q&A Sequence](diagrams/ml_scan_and_chat_sequence.mmd) — dyadic passes, targeted inspect, and grounded timestamped chat
 - [Annotation & Bounding-Box Lifecycle](diagrams/annotation_lifecycle_state.mmd) — human-in-the-loop edit, drag/resize, Verify/Dismiss/Undo, and CSV/JSON export
@@ -91,7 +94,7 @@ npm run dev
 ### Tests
 ```bash
 # Backend
-backend/.venv/bin/pytest backend/tests
+cd backend && .venv/bin/pytest
 
 # Frontend
 npm --prefix frontend run test

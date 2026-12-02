@@ -1,0 +1,157 @@
+classDiagram
+    direction TB
+
+    namespace Application_Services {
+        class VideoService {
+            +upload_video(payload) VideoRecord
+            +get_video(video_id) VideoRecord
+            +get_workspace(video_id) VideoWorkspaceData
+            +list_videos() list~VideoRecord~
+            +delete_video(video_id) None
+        }
+
+        class AnalysisService {
+            +analyze_video(video_id, interval, max_frames) AnalysisResult
+            +inspect_frame(video_id, timestamp, prompt) FrameInspectResult
+        }
+
+        class AnnotationService {
+            +create_annotation(video_id, data) AnnotationRecord
+            +create_batch(video_id, batch) list~AnnotationRecord~
+            +update_annotation(annotation_id, patch) AnnotationRecord
+            +delete_annotation(annotation_id) None
+        }
+
+        class ChatService {
+            +ask_video(video_id, question) ChatTurnResult
+        }
+    }
+
+    namespace Domain_Protocols {
+        class AuthProvider {
+            <<interface>>
+            +sign_in_with_password(email, password) AuthSession
+            +refresh_session(refresh_token) AuthSession
+            +verify_access_token(token) AuthenticatedUser
+        }
+
+        class VideoStorage {
+            <<interface>>
+            +upload_video(key, content, content_type) str
+            +resolve_playback_url(stored_ref) str
+            +download_video(stored_ref) bytes
+            +delete_video(stored_ref) None
+        }
+
+        class VideoDurationProber {
+            <<interface>>
+            +probe_duration_seconds(content, suffix) float
+        }
+
+        class VideoSplitter {
+            <<interface>>
+            +split_video(content, suffix, target_bytes) list~VideoChunk~
+        }
+
+        class FrameSampler {
+            <<interface>>
+            +sample_frames(video_bytes, interval, max_frames, offset) list~SampledFrame~
+            +extract_single_frame(video_bytes, timestamp) SampledFrame
+        }
+
+        class FrameVisionAnalyzer {
+            <<interface>>
+            +analyze_frame(jpeg_bytes, timestamp, custom_prompt) VisionFrameResult
+        }
+
+        class VideoChatClient {
+            <<interface>>
+            +answer_question(system_prompt, messages) str
+        }
+
+        class VideoRepository {
+            <<interface>>
+            +create(record) VideoRecord
+            +get_by_id(video_id) VideoRecord
+            +list_all() list~VideoRecord~
+            +update_status(video_id, status) VideoRecord
+            +delete(video_id) bool
+        }
+
+        class FrameAnalysisRepository {
+            <<interface>>
+            +create_many(records) list~FrameAnalysisRecord~
+            +list_by_video_id(video_id) list~FrameAnalysisRecord~
+            +delete_by_video_id(video_id) None
+        }
+
+        class AnnotationRepository {
+            <<interface>>
+            +create(record) AnnotationRecord
+            +create_many(records) list~AnnotationRecord~
+            +get_by_id(annotation_id) AnnotationRecord
+            +update(record) AnnotationRecord
+            +list_by_video_id(video_id) list~AnnotationRecord~
+            +delete(annotation_id) bool
+        }
+
+        class ChatMessageRepository {
+            <<interface>>
+            +create(record) ChatMessageRecord
+            +list_by_video_id(video_id) list~ChatMessageRecord~
+        }
+    }
+
+    namespace Infrastructure_Adapters {
+        class SupabaseAuthProvider
+        class SupabaseVideoStorage
+        class LocalVideoStorage
+        class FfprobeDurationProber
+        class FfmpegVideoSplitter
+        class FfmpegFrameSampler
+        class FeatherlessVisionAnalyzer
+        class FeatherlessChatClient
+        class SqlAlchemyVideoRepository
+        class SqlAlchemyFrameAnalysisRepository
+        class SqlAlchemyAnnotationRepository
+        class SqlAlchemyChatMessageRepository
+    }
+
+    %% Services depend on Protocols (Dependency Inversion)
+    VideoService --> VideoStorage
+    VideoService --> VideoDurationProber
+    VideoService --> VideoSplitter
+    VideoService --> VideoRepository
+    VideoService --> FrameAnalysisRepository
+    VideoService --> AnnotationRepository
+    VideoService --> ChatMessageRepository
+
+    AnalysisService --> VideoStorage
+    AnalysisService --> FrameSampler
+    AnalysisService --> FrameVisionAnalyzer
+    AnalysisService --> VideoRepository
+    AnalysisService --> FrameAnalysisRepository
+    AnalysisService --> AnnotationRepository
+
+    AnnotationService --> VideoRepository
+    AnnotationService --> AnnotationRepository
+
+    ChatService --> VideoChatClient
+    ChatService --> VideoRepository
+    ChatService --> FrameAnalysisRepository
+    ChatService --> AnnotationRepository
+    ChatService --> ChatMessageRepository
+
+    %% Concrete Infrastructure Adapters implement Protocols
+    AuthProvider <|.. SupabaseAuthProvider
+    VideoStorage <|.. SupabaseVideoStorage
+    VideoStorage <|.. LocalVideoStorage
+    VideoDurationProber <|.. FfprobeDurationProber
+    VideoSplitter <|.. FfmpegVideoSplitter
+    FrameSampler <|.. FfmpegFrameSampler
+    FrameVisionAnalyzer <|.. FeatherlessVisionAnalyzer
+    VideoChatClient <|.. FeatherlessChatClient
+    VideoRepository <|.. SqlAlchemyVideoRepository
+    FrameAnalysisRepository <|.. SqlAlchemyFrameAnalysisRepository
+    AnnotationRepository <|.. SqlAlchemyAnnotationRepository
+    ChatMessageRepository <|.. SqlAlchemyChatMessageRepository

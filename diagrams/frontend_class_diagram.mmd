@@ -1,0 +1,278 @@
+classDiagram
+    direction TB
+
+    namespace App_Shell {
+        class App {
+            +AuthenticatedShell()
+            +handleUploadAction()
+            +handleVideoUploaded(video)
+            +handleDeleteVideo(videoId)
+            +handleAnalysisComplete(snapshot)
+        }
+
+        class LoginView {
+            +onLogin(email, password)
+        }
+
+        class VideoListSidebar {
+            +groupSidebarVideos(videos) SidebarEntry[]
+            +onSelectVideo(videoId)
+            +onDeleteVideo(videoId)
+            +onNewUpload()
+        }
+
+        class VideoUploadZone {
+            +pickerTriggerRef
+            +onUploaded(video)
+        }
+    }
+
+    namespace Workspace_UI {
+        class VideoWorkspaceView {
+            +handleInspectFrame()
+            +handleBoxResize(id, idx, bbox)
+            +handleRemoveSingleBox(id, idx)
+            +handleStartDrawBox(target, label)
+        }
+
+        class PlayerControls {
+            +onTogglePlay()
+            +onStepBy(deltaSeconds)
+            +onSeek(seconds)
+            +onToggleBoxes()
+            +onToggleInspect()
+        }
+
+        class TimelineScrubBar {
+            +events : TimelineEvent[]
+            +onSeek(seconds)
+            +onSelectEvent(eventId)
+        }
+
+        class DetectionOverlay {
+            +detections : LinkedDetection[]
+            +onSelectBox(id, boxKey)
+            +onUpdateAnnotationBox(id, idx, bbox)
+            +onVerifyAnnotation(id)
+            +onRemoveBox(id, idx)
+        }
+
+        class BoxDrawLayer {
+            +onComplete(bbox)
+            +onCancel()
+        }
+
+        class ScanControlBar {
+            +intervalSeconds
+            +onAnalysisComplete(snapshot)
+        }
+
+        class AiTracePanel {
+            +frameAnalyses : FrameAnalysis[]
+            +onSeek(seconds)
+        }
+
+        class EventTimelinePanel {
+            +inlineEditEventId
+            +handleSetMomentStatus(ids, status)
+            +handleDeleteAnnotations(ids)
+        }
+
+        class MarkerForm {
+            +markerMode : point | segment
+            +handleSubmit()
+        }
+
+        class ExportMenu {
+            +verifiedOnly : boolean
+            +handleExport(format)
+        }
+
+        class VideoChatPanel {
+            +messages : ChatMessage[]
+            +onSeek(seconds)
+        }
+    }
+
+    namespace State_Hooks {
+        class useAuth {
+            +status
+            +user : AuthUser
+            +login(email, password)
+            +logout()
+        }
+
+        class useTheme {
+            +theme : ocean-dark | ocean-light
+            +toggleTheme()
+        }
+
+        class useVideoRoute {
+            +activeVideoId
+            +openVideo(id)
+            +openUploadView()
+        }
+
+        class useVideoUpload {
+            +progress : number
+            +isUploading : boolean
+            +submitFile(file)
+        }
+
+        class useVideoWorkspace {
+            +workspace : VideoWorkspace
+            +applyAnalysisResult(snapshot)
+            +syncAnnotations(removed, upserted)
+            +appendChatMessages(added)
+        }
+
+        class useVideoPlayer {
+            +isMediaReady : boolean
+            +currentTime : number
+            +seekTo(seconds)
+            +togglePlay()
+        }
+    }
+
+    namespace Pure_Domain_Logic {
+        class videoValidation {
+            <<module>>
+            +validateVideoFile(file)
+        }
+
+        class localizedDetections {
+            <<module>>
+            +findActiveLinkedDetections()
+            +applyBoxDragOrResize()
+            +buildColorMapByAnnotationId()
+        }
+
+        class timelineEvents {
+            <<module>>
+            +buildTimelineEvents()
+            +findNearestEventId()
+            +findNextActiveEvent()
+        }
+
+        class exportSummary {
+            <<module>>
+            +buildExportSummaryRows()
+            +createExportArtifact(format)
+            +downloadAnalysisExport()
+        }
+
+        class timestampLinks {
+            <<module>>
+            +parseMessageSegments(text)
+        }
+
+        class formatters {
+            <<module>>
+            +formatTimestamp(sec)
+            +parseTimestampInput(raw)
+        }
+    }
+
+    namespace API_Services {
+        class authApi {
+            <<module>>
+            +loginWithPassword()
+            +fetchCurrentUser()
+        }
+
+        class videoApi {
+            <<module>>
+            +uploadVideo(file, onProgress)
+            +listVideos()
+            +getVideoWorkspace(id)
+            +deleteVideo(id)
+        }
+
+        class analysisApi {
+            <<module>>
+            +analyzeVideo(id, opts)
+            +inspectVideoFrame(id, body)
+        }
+
+        class annotationApi {
+            <<module>>
+            +createAnnotationsBatch()
+            +updateAnnotation(id, patch)
+            +deleteAnnotation(id)
+        }
+
+        class chatApi {
+            <<module>>
+            +askVideoQuestion(id, q)
+        }
+
+        class httpClient {
+            <<module>>
+            +requestJson(path)
+            +requestVoid(path)
+            +uploadFileWithProgress()
+            +tryRefreshAccessToken()
+        }
+
+        class tokenStore {
+            <<module>>
+            +getAccessToken()
+            +saveAuthSession()
+            +clearAuthSession()
+        }
+    }
+
+    %% App Shell wiring
+    App --> LoginView
+    App --> VideoListSidebar
+    App --> VideoUploadZone
+    App --> VideoWorkspaceView
+    App --> useAuth
+    App --> useTheme
+    App --> useVideoRoute
+    App --> useVideoWorkspace
+    App --> videoApi
+
+    %% Upload flow
+    VideoUploadZone --> useVideoUpload
+    useVideoUpload --> videoValidation
+    useVideoUpload --> videoApi
+
+    %% Workspace UI composition
+    VideoWorkspaceView --> useVideoPlayer
+    VideoWorkspaceView --> PlayerControls
+    VideoWorkspaceView --> TimelineScrubBar
+    VideoWorkspaceView --> DetectionOverlay
+    VideoWorkspaceView --> BoxDrawLayer
+    VideoWorkspaceView --> ScanControlBar
+    VideoWorkspaceView --> EventTimelinePanel
+    VideoWorkspaceView --> ExportMenu
+    VideoWorkspaceView --> VideoChatPanel
+    ScanControlBar --> AiTracePanel
+    EventTimelinePanel --> MarkerForm
+
+    %% Pure Domain helpers
+    VideoWorkspaceView --> localizedDetections
+    VideoWorkspaceView --> timelineEvents
+    DetectionOverlay --> localizedDetections
+    PlayerControls --> formatters
+    ExportMenu --> exportSummary
+    VideoChatPanel --> timestampLinks
+
+    %% API & Auth transport layer
+    useAuth --> authApi
+    useAuth --> tokenStore
+    useVideoWorkspace --> videoApi
+    ScanControlBar --> analysisApi
+    VideoWorkspaceView --> analysisApi
+    VideoWorkspaceView --> annotationApi
+    EventTimelinePanel --> annotationApi
+    MarkerForm --> annotationApi
+    VideoChatPanel --> chatApi
+
+    authApi --> httpClient
+    videoApi --> httpClient
+    analysisApi --> httpClient
+    annotationApi --> httpClient
+    chatApi --> httpClient
+    httpClient --> tokenStore

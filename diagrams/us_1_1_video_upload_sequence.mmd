@@ -8,7 +8,7 @@ sequenceDiagram
     participant Storage as Supabase Private Storage
     participant DB as Supabase PostgreSQL
 
-    rect rgb(20, 38, 56)
+    rect rgba(56, 189, 248, 0.12)
         Note over User,Auth: 1. Invite-Only Sign In (JWT)
         User->>UI: Enter email & password in LoginView
         UI->>API: POST /auth/login { email, password }
@@ -24,7 +24,7 @@ sequenceDiagram
         end
     end
 
-    rect rgb(16, 46, 58)
+    rect rgba(20, 184, 166, 0.12)
         Note over User,DB: 2. Authenticated Video Upload (Direct <= 50 MB or Auto-Split 50-500 MB)
         User->>UI: Drag & drop or select clip (.mp4 / .mov / .webm)
         UI->>UI: validateVideoFile() (format, MIME, <= 500 MB)
@@ -76,7 +76,7 @@ sequenceDiagram
         end
     end
 
-    rect rgb(18, 40, 48)
+    rect rgba(99, 102, 241, 0.12)
         Note over User,DB: 3. Open & Reload Protected Workspace
         UI->>UI: Refresh sidebar (groups multi-part clips) & pushState(/videos/{id})
         UI->>API: GET /videos/{id} (Authorization: Bearer JWT)

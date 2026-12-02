@@ -8,7 +8,7 @@ sequenceDiagram
     participant Chat as Featherless Chat (Llama-3.3-70B)
     participant DB as Supabase PostgreSQL
 
-    rect rgb(16, 42, 60)
+    rect rgba(56, 189, 248, 0.12)
         Note over Biologist,DB: 1. Progressive "Skip Empty Water" Scan (POST /videos/{id}/analyze)
         Biologist->>UI: Choose step (1s / 2s / 3s) & click "Scan Deeper"
         UI->>API: POST /videos/{id}/analyze { interval_seconds, max_frames }
@@ -28,7 +28,7 @@ sequenceDiagram
         UI-->>Biologist: Render timeline markers, AI Trace & numbered bounding boxes
     end
 
-    rect rgb(22, 48, 56)
+    rect rgba(20, 184, 166, 0.12)
         Note over Biologist,DB: 2. Targeted Single-Frame Inspect (POST /videos/{id}/inspect-frame)
         Biologist->>UI: Pause at exact second, type optional question ("Crab or rock?"), click Scan Frame
         UI->>API: POST /videos/{id}/inspect-frame { timestamp_seconds, prompt }
@@ -41,7 +41,7 @@ sequenceDiagram
         UI-->>Biologist: Stay at exact timestamp, show Q&A answer + interactive boxes
     end
 
-    rect rgb(24, 38, 62)
+    rect rgba(99, 102, 241, 0.12)
         Note over Biologist,DB: 3. Grounded "Ask the Video" Q&A (POST /videos/{id}/chat)
         Biologist->>UI: Click starter prompt or ask custom question
         UI->>API: POST /videos/{id}/chat { question }
