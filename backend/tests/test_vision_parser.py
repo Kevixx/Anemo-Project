@@ -77,3 +77,21 @@ def test_build_prompt_includes_timestamp_and_optional_question() -> None:
     prompt = build_frame_analysis_prompt(4.5, "Is that a crab or a rock?")
     assert "4.5s" in prompt
     assert "Is that a crab or a rock?" in prompt
+
+
+def test_parse_recovers_truncated_json_with_unclosed_code_fence() -> None:
+    raw = (
+        '```json { "has_marine_life": true, '
+        '"summary": "Several fish are swimming near rocky structures.", '
+        '"detections": [ '
+        '{ "species_label": "fish", "count": 1, "bbox": [465, 354, 794, 652], '
+        '"notes": "Large fish swimming towards camera" }, '
+        '{ "species_label": "fish", "count": 1,'
+    )
+    result = parse_vision_response(raw)
+
+    assert result.has_marine_life is True
+    assert result.summary == "Several fish are swimming near rocky structures."
+    assert len(result.detections) == 1
+    assert result.detections[0].species_label == "fish"
+    assert result.detections[0].bbox == (0.465, 0.354, 0.794, 0.652)

@@ -10,6 +10,9 @@ from app.domain.entities import DetectedSpecies, VisionFrameResult
 
 THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
 CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", flags=re.DOTALL | re.IGNORECASE)
+OPEN_FENCE_RE = re.compile(r"^```(?:json)?\s*", flags=re.IGNORECASE)
+HAS_MARINE_LIFE_RE = re.compile(r'"has_marine_life"\s*:\s*(true|false)', flags=re.IGNORECASE)
+SUMMARY_FIELD_RE = re.compile(r'"summary"\s*:\s*"((?:[^"\\]|\\.)*)"')
 
 
 class _ParsedDetection(BaseModel):
@@ -62,7 +65,8 @@ def build_frame_analysis_prompt(
         "algae, turbine pillars, sediment, or empty turbid water.\n"
         "For each detected animal or tight school, estimate its bounding box in [x1, y1, x2, y2] "
         "using a 0 to 1000 integer coordinate grid (x1=left, y1=top, x2=right, y2=bottom).\n"
-        "Respond ONLY with a valid JSON object matching this exact schema:\n"
+        "Respond ONLY with a raw JSON object (no markdown fences). Keep notes under 10 words and "
+        "list at most 12 prominent detections matching this exact schema:\n"
         "{\n"
         '  "has_marine_life": true or false,\n'
         '  "summary": "One concise sentence describing the scene",\n'
@@ -83,11 +87,56 @@ def build_frame_analysis_prompt(
     return base
 
 
+def _recover_truncated_json(candidate: str) -> dict[str, Any] | None:
+    """Salvage complete detections if the model hit max_tokens mid-JSON."""
+    start = candidate.find("{")
+    if start == -1:
+        return None
+    snippet = candidate[start:]
+
+    # Walk backwards over closing braces inside the detections array and close "]}".
+    pos = len(snippet)
+    while True:
+        brace_idx = snippet.rfind("}", 0, pos)
+        if brace_idx <= 0:
+            break
+        for suffix in ("]}", "}"):
+            try:
+                parsed = json.loads(snippet[: brace_idx + 1] + suffix)
+                if isinstance(parsed, dict) and (
+                    "has_marine_life" in parsed or "detections" in parsed
+                ):
+                    return parsed
+            except json.JSONDecodeError:
+                continue
+        pos = brace_idx
+
+    life_match = HAS_MARINE_LIFE_RE.search(snippet)
+    summary_match = SUMMARY_FIELD_RE.search(snippet)
+    if not life_match and not summary_match:
+        return None
+
+    salvaged_summary = ""
+    if summary_match:
+        try:
+            salvaged_summary = json.loads(f'"{summary_match.group(1)}"')
+        except json.JSONDecodeError:
+            salvaged_summary = summary_match.group(1)
+
+    return {
+        "has_marine_life": bool(life_match and life_match.group(1).lower() == "true"),
+        "summary": salvaged_summary,
+        "detections": [],
+    }
+
+
 def _extract_json_object(raw_text: str) -> dict[str, Any] | None:
     cleaned = THINK_BLOCK_RE.sub("", raw_text).strip()
     fence_match = CODE_FENCE_RE.search(cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()
+    else:
+        cleaned = OPEN_FENCE_RE.sub("", cleaned).strip()
 
     try:
         parsed = json.loads(cleaned)
@@ -104,8 +153,9 @@ def _extract_json_object(raw_text: str) -> dict[str, Any] | None:
             if isinstance(parsed, dict):
                 return parsed
         except json.JSONDecodeError:
-            return None
-    return None
+            pass
+
+    return _recover_truncated_json(cleaned)
 
 
 def parse_vision_response(raw_text: str) -> VisionFrameResult:

@@ -15,16 +15,13 @@ interface DetectionOverlayProps {
   busyAnnotationId?: string | null;
   onHoverBox?: (boxKey: string | null, annotationId: string | null) => void;
   onSelectBox?: (boxKey: string | null, annotationId: string | null) => void;
-  onVerifyAnnotation?: (annotationId: string) => void;
   onEditAnnotation?: (annotationId: string) => void;
   onRemoveBox?: (annotationId: string, boxIndex: number) => void;
-  onUpdateAnnotationBox?: (annotationId: string, boxIndex: number, bbox: BoundingBox) => void;
+  onUpdateBox?: (item: LinkedDetection, bbox: BoundingBox) => void;
 }
 
 interface ActiveBoxDrag {
-  boxId: string;
-  annotationId: string;
-  boxIndex: number;
+  item: LinkedDetection;
   handle: BoxDragHandle;
   startClientX: number;
   startClientY: number;
@@ -45,10 +42,9 @@ export function DetectionOverlay({
   busyAnnotationId = null,
   onHoverBox,
   onSelectBox,
-  onVerifyAnnotation,
   onEditAnnotation,
   onRemoveBox,
-  onUpdateAnnotationBox,
+  onUpdateBox,
 }: DetectionOverlayProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<ActiveBoxDrag | null>(null);
@@ -77,18 +73,19 @@ export function DetectionOverlay({
   const interactive = !compact && Boolean(onSelectBox);
   const hasAnyFocus = Boolean(hoveredBoxKey || hoveredAnnotationId || selectedBoxKey);
 
+  const isBoxEditable = (item: LinkedDetection) =>
+    item.annotationId !== null || item.frameId === 'draft';
+
   const startDrag = (
     event: ReactPointerEvent<HTMLElement>,
     item: LinkedDetection,
     handle: BoxDragHandle,
   ) => {
-    if (!item.annotationId || !onUpdateAnnotationBox) return;
+    if (!isBoxEditable(item) || !onUpdateBox) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     setDrag({
-      boxId: item.boxId,
-      annotationId: item.annotationId,
-      boxIndex: item.boxIndex,
+      item,
       handle,
       startClientX: event.clientX,
       startClientY: event.clientY,
@@ -123,11 +120,7 @@ export function DetectionOverlay({
     setDrag(null);
     if (completed.moved) {
       suppressNextClickRef.current = true;
-      onUpdateAnnotationBox?.(
-        completed.annotationId,
-        completed.boxIndex,
-        completed.currentBox,
-      );
+      onUpdateBox?.(completed.item, completed.currentBox);
     }
   };
 
@@ -138,7 +131,7 @@ export function DetectionOverlay({
       aria-hidden={!interactive}
     >
       {items.map((item) => {
-        const isDraggingThis = drag?.boxId === item.boxId;
+        const isDraggingThis = drag?.item.boxId === item.boxId;
         const [x1, y1, x2, y2] = isDraggingThis ? drag.currentBox : item.bbox;
 
         const isSelected = Boolean(selectedBoxKey) && item.boxKey === selectedBoxKey;
@@ -150,7 +143,7 @@ export function DetectionOverlay({
         const isDimmed = hasAnyFocus && !isMatchedFocus;
 
         const canEditBorders =
-          interactive && isSelected && item.annotationId !== null && Boolean(onUpdateAnnotationBox);
+          interactive && isSelected && isBoxEditable(item) && Boolean(onUpdateBox);
         const labelInside = y1 < 0.13;
         const alignRight = x1 > 0.68;
         const isBusy = item.annotationId !== null && busyAnnotationId === item.annotationId;
@@ -208,7 +201,7 @@ export function DetectionOverlay({
                       suppressNextClickRef.current = false;
                       return;
                     }
-                    if (!item.annotationId) return;
+                    if (!isBoxEditable(item)) return;
                     if (isSelected) {
                       onSelectBox?.(null, null);
                     } else {
@@ -223,7 +216,7 @@ export function DetectionOverlay({
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
                       event.stopPropagation();
-                      if (!item.annotationId) return;
+                      if (!isBoxEditable(item)) return;
                       if (isSelected) {
                         onSelectBox?.(null, null);
                       } else {
@@ -273,32 +266,6 @@ export function DetectionOverlay({
                     className="detection-box__actions"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    {item.status === 'predicted' && onVerifyAnnotation ? (
-                      <button
-                        type="button"
-                        className="box-action-btn box-action-btn--verify"
-                        disabled={isBusy}
-                        title={`Verify ${item.speciesLabel}`}
-                        aria-label={`Verify ${item.speciesLabel}`}
-                        onClick={() => onVerifyAnnotation(item.annotationId!)}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.6"
-                        >
-                          <path
-                            d="M20 6 9 17l-5-5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    ) : null}
-
                     {onEditAnnotation ? (
                       <button
                         type="button"

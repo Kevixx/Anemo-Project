@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MutableRefObject } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
 import { deleteAnnotation, updateAnnotation } from '../../services/annotationApi';
@@ -43,6 +43,7 @@ interface EventTimelinePanelProps {
   onCancelDrawBox: () => void;
   onHoverDraftBoxKey: (boxKey: string | null) => void;
   onDraftBoxesChange: (boxes: LinkedDetection[]) => void;
+  draftBoxUpdateRef?: MutableRefObject<((boxKey: string, bbox: BoundingBox) => boolean) | null>;
   onToggleHideEmptyWater: (hide: boolean) => void;
   onSeek: (seconds: number) => void;
   onHoverAnnotation: (annotationId: string | null) => void;
@@ -71,6 +72,7 @@ export function EventTimelinePanel({
   onCancelDrawBox,
   onHoverDraftBoxKey,
   onDraftBoxesChange,
+  draftBoxUpdateRef,
   onToggleHideEmptyWater,
   onSeek,
   onHoverAnnotation,
@@ -324,6 +326,7 @@ export function EventTimelinePanel({
           onCancelDrawBox={onCancelDrawBox}
           onHoverDraftBoxKey={onHoverDraftBoxKey}
           onDraftBoxesChange={onDraftBoxesChange}
+          draftBoxUpdateRef={draftBoxUpdateRef}
           onDraftRangeChange={onDraftRangeChange}
           onError={setError}
           onClose={closeForm}
@@ -391,6 +394,7 @@ export function EventTimelinePanel({
                     onCancelDrawBox={onCancelDrawBox}
                     onHoverDraftBoxKey={onHoverDraftBoxKey}
                     onDraftBoxesChange={onDraftBoxesChange}
+                    draftBoxUpdateRef={draftBoxUpdateRef}
                     onDraftRangeChange={onDraftRangeChange}
                     onError={setError}
                     onClose={closeForm}
@@ -419,26 +423,30 @@ export function EventTimelinePanel({
                       <span className="event-card__spacer" />
                     )}
                     <span className={`event-tag event-tag--${item.kind}`}>{item.badgeLabel}</span>
-                    {momentAnnotationIds.length > 0 ? (
-                      <div className="event-card__actions">
-                        <button
-                          type="button"
-                          className="edit-icon-btn"
-                          title="Edit marker"
-                          aria-label={`Edit marker ${timeLabel}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openEditForm(item);
-                          }}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M12 20h9" strokeLinecap="round" />
-                            <path
-                              d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </button>
+                    <div className="event-card__actions">
+                      <button
+                        type="button"
+                        className="edit-icon-btn"
+                        title={
+                          momentAnnotationIds.length > 0
+                            ? 'Edit marker'
+                            : 'Add sighting to this frame'
+                        }
+                        aria-label={`Edit marker ${timeLabel}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openEditForm(item);
+                        }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M12 20h9" strokeLinecap="round" />
+                          <path
+                            d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                      {momentAnnotationIds.length > 0 ? (
                         <button
                           type="button"
                           className="delete-icon-btn"
@@ -454,8 +462,8 @@ export function EventTimelinePanel({
                             <path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
                         </button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </div>
 
                   {item.sightings.length > 0 ? (

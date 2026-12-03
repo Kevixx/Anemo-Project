@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { AlertBanner } from '../../components/AlertBanner';
@@ -83,6 +83,7 @@ export function VideoWorkspaceView({
     onComplete: (bbox: BoundingBox) => void;
   } | null>(null);
   const [draftBoxes, setDraftBoxes] = useState<LinkedDetection[]>([]);
+  const draftBoxUpdateRef = useRef<((boxKey: string, bbox: BoundingBox) => boolean) | null>(null);
   const [draftRange, setDraftRange] = useState<DraftTimeRange | null>(null);
   const [isInspectOpen, setIsInspectOpen] = useState(false);
   const [inspectPrompt, setInspectPrompt] = useState('');
@@ -254,7 +255,14 @@ export function VideoWorkspaceView({
     setEditRequest({ annotationId, nonce: Date.now() });
   };
 
-  const handleBoxResize = async (annotationId: string, boxIndex: number, bbox: BoundingBox) => {
+  const handleBoxResize = async (item: LinkedDetection, bbox: BoundingBox) => {
+    if (draftBoxUpdateRef.current?.(item.boxKey, bbox)) {
+      return;
+    }
+    if (!item.annotationId) return;
+
+    const annotationId = item.annotationId;
+    const boxIndex = item.boxIndex;
     const existingBoxes = getAnnotationCurrentBoxes(annotationId);
     const nextBoxes =
       existingBoxes.length > boxIndex
@@ -462,12 +470,9 @@ export function VideoWorkspaceView({
                     busyAnnotationId={busyBoxAnnotationId}
                     onHoverBox={boxDrawSession ? undefined : handleBoxHover}
                     onSelectBox={boxDrawSession ? undefined : handleBoxSelect}
-                    onVerifyAnnotation={(id) => void handleBoxStatusUpdate(id, 'verified')}
                     onEditAnnotation={handleBoxEdit}
                     onRemoveBox={(id, idx) => void handleRemoveSingleBox(id, idx)}
-                    onUpdateAnnotationBox={(id, idx, bbox) =>
-                      void handleBoxResize(id, idx, bbox)
-                    }
+                    onUpdateBox={(item, bbox) => void handleBoxResize(item, bbox)}
                   />
                 ) : null}
                 {player.isMediaReady && boxDrawSession ? (
@@ -659,6 +664,7 @@ export function VideoWorkspaceView({
             onCancelDrawBox={handleCancelDrawBox}
             onHoverDraftBoxKey={setHoveredBoxKey}
             onDraftBoxesChange={setDraftBoxes}
+            draftBoxUpdateRef={draftBoxUpdateRef}
             onToggleHideEmptyWater={setHideEmptyWater}
             onSeek={player.seekTo}
             onHoverAnnotation={setHoveredAnnotationId}

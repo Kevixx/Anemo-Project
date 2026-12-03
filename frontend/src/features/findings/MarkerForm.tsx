@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, MutableRefObject } from 'react';
 
 import {
   createAnnotationsBatch,
@@ -41,6 +41,7 @@ interface MarkerFormProps {
   onCancelDrawBox: () => void;
   onHoverDraftBoxKey: (boxKey: string | null) => void;
   onDraftBoxesChange: (boxes: LinkedDetection[]) => void;
+  draftBoxUpdateRef?: MutableRefObject<((boxKey: string, bbox: BoundingBox) => boolean) | null>;
   onDraftRangeChange: (range: DraftTimeRange | null) => void;
   onError: (message: string | null) => void;
   onClose: () => void;
@@ -74,6 +75,7 @@ export function MarkerForm({
   onCancelDrawBox,
   onHoverDraftBoxKey,
   onDraftBoxesChange,
+  draftBoxUpdateRef,
   onDraftRangeChange,
   onError,
   onClose,
@@ -100,9 +102,13 @@ export function MarkerForm({
   const [nextKey, setNextKey] = useState<number>(() =>
     editingEvent ? editingEvent.sightings.length + 2 : 2,
   );
-  const [notes, setNotes] = useState<string>(() => editingEvent?.subtitle ?? '');
+  const [notes, setNotes] = useState<string>(() =>
+    editingEvent && editingEvent.sightings.length > 0 ? editingEvent.subtitle : '',
+  );
   const [isSaving, setIsSaving] = useState(false);
   const speciesInputRefs = useRef<Map<number, HTMLInputElement>>(new Map());
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
 
   useEffect(() => {
     const targetRow =
@@ -155,6 +161,41 @@ export function MarkerForm({
     });
     onDraftBoxesChange(previewBoxes);
   }, [drafts, onDraftBoxesChange]);
+
+  useEffect(() => {
+    if (!draftBoxUpdateRef) return;
+    draftBoxUpdateRef.current = (boxKey: string, nextBbox: BoundingBox) => {
+      const ownsBox = draftsRef.current.some((row) =>
+        row.bboxes.some((_b, boxIdx) => {
+          const candidateKey = row.annotationId
+            ? `${row.annotationId}:${boxIdx}`
+            : `draft:${row.key}:${boxIdx}`;
+          return candidateKey === boxKey;
+        }),
+      );
+      if (!ownsBox) return false;
+      setDrafts((prev) =>
+        prev.map((row) => {
+          let rowChanged = false;
+          const updatedBoxes = row.bboxes.map((existing, boxIdx) => {
+            const candidateKey = row.annotationId
+              ? `${row.annotationId}:${boxIdx}`
+              : `draft:${row.key}:${boxIdx}`;
+            if (candidateKey === boxKey) {
+              rowChanged = true;
+              return nextBbox;
+            }
+            return existing;
+          });
+          return rowChanged ? { ...row, bboxes: updatedBoxes } : row;
+        }),
+      );
+      return true;
+    };
+    return () => {
+      draftBoxUpdateRef.current = null;
+    };
+  }, [draftBoxUpdateRef]);
 
   useEffect(
     () => () => {

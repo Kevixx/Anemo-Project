@@ -48,7 +48,7 @@ class FeatherlessVisionAnalyzer:
         payload = {
             "model": self._model,
             "temperature": 0.1,
-            "max_tokens": 512,
+            "max_tokens": 1200,
             "messages": [
                 {
                     "role": "user",
