@@ -1,0 +1,75 @@
+flowchart LR
+    subgraph Frontend["Frontend API Modules (frontend/src/services/)"]
+        FE_Auth["authApi.ts\n• loginWithPassword()\n• fetchCurrentUser()"]
+        FE_HTTP["httpClient.ts\n• requestJson()\n• requestVoid()\n• uploadFileWithProgress()\n• tryRefreshAccessToken()"]
+        FE_Video["videoApi.ts\n• uploadVideo()\n• listVideos()\n• getVideoWorkspace()\n• deleteVideo()"]
+        FE_Analysis["analysisApi.ts\n• analyzeVideo()\n• inspectVideoFrame()"]
+        FE_Ann["annotationApi.ts\n• createAnnotationsBatch()\n• updateAnnotation()\n• deleteAnnotation()"]
+        FE_Chat["chatApi.ts\n• askVideoQuestion()"]
+        FE_Player["VideoWorkspaceView.tsx\n• HTML5 video element"]
+    end
+
+    subgraph Backend["FastAPI Routers (backend/app/api/routes/)"]
+        BE_Guard["deps.py\n• get_current_user()\n(Bearer JWT guard)"]
+
+        BE_AuthLogin["routes/auth.py\n• login()"]
+        BE_AuthRefresh["routes/auth.py\n• refresh_token()"]
+        BE_AuthMe["routes/auth.py\n• current_user()"]
+
+        BE_VidCRUD["routes/videos.py\n• upload_video()\n• list_videos()\n• get_video_workspace()\n• delete_video()"]
+        BE_VidML["routes/videos.py\n• analyze_video()\n• inspect_video_frame()"]
+        BE_VidAnn["routes/videos.py\n• create_video_annotation()\n• create_video_annotations_batch()"]
+        BE_VidChat["routes/videos.py\n• ask_video_question()"]
+        BE_Ann["routes/annotations.py\n• update_annotation()\n• delete_annotation()"]
+        BE_Health["routes/health.py\n• GET /health -> health_check()\n(public Railway healthcheck)"]
+    end
+
+    subgraph SupaAuth["Supabase Auth REST API (via SupabaseAuthProvider)"]
+        SA_Login["POST /auth/v1/token?grant_type=password\n(sign_in_with_password)"]
+        SA_Refresh["POST /auth/v1/token?grant_type=refresh_token\n(refresh_session)"]
+        SA_User["GET /auth/v1/user\n(verify_access_token)"]
+    end
+
+    subgraph SupaStorage["Supabase Private Storage API (via SupabaseVideoStorage)"]
+        SS_Obj["POST / GET / DELETE\n/storage/v1/object/{bucket}/{key}\n(upload / download / delete_video)"]
+        SS_Sign["POST /storage/v1/object/sign/{bucket}/{key}\n(resolve_playback_url - 1h Signed URL)"]
+    end
+
+    subgraph Featherless["Featherless.ai OpenAI-Compatible API"]
+        FL_Vision["POST /v1/chat/completions\n(FeatherlessVisionAnalyzer.analyze_frame\ngoogle/gemma-4-26B-A4B-it)"]
+        FL_Chat["POST /v1/chat/completions\n(FeatherlessChatClient.answer_question\nmeta-llama/Llama-3.3-70B-Instruct)"]
+    end
+
+    %% Frontend -> FastAPI Auth
+    FE_Auth -->|"POST /auth/login"| BE_AuthLogin
+    FE_HTTP -->|"POST /auth/refresh (auto-retry on 401)"| BE_AuthRefresh
+    FE_Auth -->|"GET /auth/me (Bearer JWT)"| BE_Guard
+    BE_Guard --> BE_AuthMe
+
+    %% Frontend -> FastAPI Protected Routes
+    FE_Video -->|"POST /videos (XHR multipart)\nGET /videos\nGET /videos/{id}\nDELETE /videos/{id}"| BE_Guard
+    FE_Analysis -->|"POST /videos/{id}/analyze\nPOST /videos/{id}/inspect-frame"| BE_Guard
+    FE_Ann -->|"POST /videos/{id}/annotations/batch"| BE_Guard
+    FE_Ann -->|"PATCH /annotations/{id}\nDELETE /annotations/{id}"| BE_Guard
+    FE_Chat -->|"POST /videos/{id}/chat"| BE_Guard
+
+    BE_Guard -->|"AuthenticatedUser"| BE_VidCRUD
+    BE_Guard -->|"AuthenticatedUser"| BE_VidML
+    BE_Guard -->|"AuthenticatedUser"| BE_VidAnn
+    BE_Guard -->|"AuthenticatedUser"| BE_VidChat
+    BE_Guard -->|"AuthenticatedUser"| BE_Ann
+
+    %% Backend -> Supabase Auth
+    BE_AuthLogin -->|"apikey + email/password"| SA_Login
+    BE_AuthRefresh -->|"apikey + refresh_token"| SA_Refresh
+    BE_Guard -->|"apikey + Bearer JWT"| SA_User
+
+    %% Backend -> Supabase Storage & Direct Media Stream
+    BE_VidCRUD -->|"upload / delete objects"| SS_Obj
+    BE_VidCRUD -->|"mint 1h Signed URL"| SS_Sign
+    BE_VidML -->|"download raw video for FFmpeg"| SS_Obj
+    SS_Sign -.->|"HTTPS byte-range stream\n(1h Signed video_url)"| FE_Player
+
+    %% Backend -> Featherless.ai
+    BE_VidML -->|"base64 JPEG + JSON prompt"| FL_Vision
+    BE_VidChat -->|"timeline context + question"| FL_Chat

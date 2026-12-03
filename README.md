@@ -68,9 +68,12 @@ I used AI coding tools (Antigravity) to accelerate scaffolding—clean FastAPI l
 - [Domain Model](diagrams/domain_model.mmd) — storage-agnostic business entities, value objects (`BoundingBox`), domain behaviors, and enums
 - [Backend Class Diagram](diagrams/backend_class_diagram.mmd) — Clean Architecture / SOLID wiring (`Services → Domain Protocols ← Infrastructure Adapters`)
 - [Frontend Component & Module Diagram](diagrams/frontend_class_diagram.mmd) — React UI shell, workspace views, state hooks, pure domain helpers, and typed API services
+- [API & External Endpoint Connections](diagrams/api_connections.mmd) — method-level mapping from frontend services → FastAPI routes → Supabase Auth, Storage & Featherless.ai
+- [Database Repository Connections](diagrams/database_repository_connections.mmd) — method-level flow from Services → SQLAlchemy Repositories → ORM Tables → Domain Entities
 - [Database Schema (ERD)](diagrams/database_schema.mmd) — PostgreSQL tables, keys, `jsonb` columns, and multi-part grouping fields
 - [Auth & Multi-Part Upload Sequence](diagrams/us_1_1_video_upload_sequence.mmd) — JWT sign-in, ≤50 MB direct upload, and 50–500 MB parallel atomic auto-split
-- [Interactive ML Scan, Frame Inspect & Q&A Sequence](diagrams/ml_scan_and_chat_sequence.mmd) — dyadic passes, targeted inspect, and grounded timestamped chat
+- [Video Scan Sequence](diagrams/video_scan_sequence.mmd) — detailed `POST /videos/{id}/analyze` flow (dyadic midpoint passes, FFmpeg sampling, concurrent Gemma-4 inference, species aggregation, error fallback, and zero-jump UI update)
+- [Interactive ML Scan, Frame Inspect & Q&A Sequence](diagrams/ml_scan_and_chat_sequence.mmd) — combined overview of scanning, targeted frame inspect, and grounded timestamped chat
 - [Annotation & Bounding-Box Lifecycle](diagrams/annotation_lifecycle_state.mmd) — human-in-the-loop edit, drag/resize, Verify/Dismiss/Undo, and CSV/JSON export
 - [Future Hybrid ML & Active Learning Pipeline](diagrams/future_ml_pipeline.mmd) — local detector + ByteTrack + hierarchical taxonomy + active-learning loop
 

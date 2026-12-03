@@ -1,0 +1,170 @@
+classDiagram
+    direction LR
+
+    namespace Application_Services {
+        class VideoService {
+            +upload_video(payload)
+            -_upload_split_parts(...)
+            +get_video(video_id)
+            +get_workspace(video_id)
+            +list_videos()
+            +delete_video(video_id)
+        }
+
+        class AnalysisService {
+            +analyze_video(video_id, interval, max_frames)
+            +inspect_frame(video_id, timestamp, prompt)
+        }
+
+        class AnnotationService {
+            +create_biologist_annotation(...)
+            +create_biologist_annotations_batch(...)
+            +update_annotation(...)
+            +delete_annotation(annotation_id)
+        }
+
+        class ChatService {
+            +ask_video(video_id, question)
+        }
+    }
+
+    namespace SQLAlchemy_Repositories {
+        class SqlAlchemyVideoRepository {
+            -Session _session
+            +create(record) VideoRecord
+            +get_by_id(video_id) VideoRecord
+            +list_all() list~VideoRecord~
+            +update_status(video_id, status) VideoRecord
+            +delete(video_id) bool
+            -_to_domain(row) VideoRecord
+        }
+
+        class SqlAlchemyFrameAnalysisRepository {
+            -Session _session
+            +create_many(records) list~FrameAnalysisRecord~
+            +list_by_video_id(video_id) list~FrameAnalysisRecord~
+            +delete_by_video_id(video_id) None
+            -_to_domain(row) FrameAnalysisRecord
+        }
+
+        class SqlAlchemyAnnotationRepository {
+            -Session _session
+            +create(record) AnnotationRecord
+            +create_many(records) list~AnnotationRecord~
+            +get_by_id(annotation_id) AnnotationRecord
+            +update(record) AnnotationRecord
+            +list_by_video_id(video_id) list~AnnotationRecord~
+            +delete(annotation_id) bool
+            +delete_auto_scan_by_video_id(video_id) None
+            -_to_domain(row) AnnotationRecord
+        }
+
+        class SqlAlchemyChatMessageRepository {
+            -Session _session
+            +create(record) ChatMessageRecord
+            +list_by_video_id(video_id) list~ChatMessageRecord~
+        }
+    }
+
+    namespace ORM_Models_PostgreSQL {
+        class VideoORM {
+            <<table: videos>>
+            +UUID id
+            +str filename
+            +str video_url
+            +float duration_seconds
+            +str status
+            +UUID group_id
+            +str group_name
+            +int part_number
+            +int total_parts
+            +datetime created_at
+        }
+
+        class FrameAnalysisORM {
+            <<table: frame_analyses>>
+            +UUID id
+            +UUID video_id
+            +float timestamp_seconds
+            +str thumbnail_url
+            +bool has_marine_life
+            +str summary
+            +dict raw_model_output
+            +datetime created_at
+        }
+
+        class AnnotationORM {
+            <<table: annotations>>
+            +UUID id
+            +UUID video_id
+            +UUID frame_analysis_id
+            +float timestamp_seconds
+            +float end_timestamp_seconds
+            +str species_label
+            +int count
+            +str notes
+            +list bbox
+            +list bboxes
+            +str status
+            +str source
+            +datetime updated_at
+        }
+
+        class ChatMessageORM {
+            <<table: chat_messages>>
+            +UUID id
+            +UUID video_id
+            +str role
+            +str content
+            +list cited_timestamps
+            +datetime created_at
+        }
+    }
+
+    namespace Domain_Entities {
+        class VideoRecord {
+            <<dataclass>>
+        }
+        class FrameAnalysisRecord {
+            <<dataclass>>
+        }
+        class AnnotationRecord {
+            <<dataclass>>
+        }
+        class ChatMessageRecord {
+            <<dataclass>>
+        }
+    }
+
+    %% Services -> Repositories (with exact method calls)
+    VideoService --> SqlAlchemyVideoRepository : create / get_by_id / list_all / delete
+    VideoService --> SqlAlchemyFrameAnalysisRepository : list_by_video_id
+    VideoService --> SqlAlchemyAnnotationRepository : list_by_video_id
+    VideoService --> SqlAlchemyChatMessageRepository : list_by_video_id
+
+    AnalysisService --> SqlAlchemyVideoRepository : get_by_id / update_status
+    AnalysisService --> SqlAlchemyFrameAnalysisRepository : list_by_video_id / create_many / delete_by_video_id
+    AnalysisService --> SqlAlchemyAnnotationRepository : list_by_video_id / create_many / delete_auto_scan_by_video_id
+
+    AnnotationService --> SqlAlchemyVideoRepository : get_by_id
+    AnnotationService --> SqlAlchemyAnnotationRepository : create / create_many / get_by_id / update / delete
+
+    ChatService --> SqlAlchemyVideoRepository : get_by_id
+    ChatService --> SqlAlchemyFrameAnalysisRepository : list_by_video_id
+    ChatService --> SqlAlchemyAnnotationRepository : list_by_video_id
+    ChatService --> SqlAlchemyChatMessageRepository : list_by_video_id / create
+
+    %% Repositories -> ORM Tables
+    SqlAlchemyVideoRepository --> VideoORM : CRUD
+    SqlAlchemyVideoRepository ..> FrameAnalysisORM : cascade delete
+    SqlAlchemyVideoRepository ..> AnnotationORM : cascade delete
+    SqlAlchemyVideoRepository ..> ChatMessageORM : cascade delete
+    SqlAlchemyFrameAnalysisRepository --> FrameAnalysisORM : INSERT / SELECT / DELETE
+    SqlAlchemyAnnotationRepository --> AnnotationORM : CRUD / delete_auto_scan
+    SqlAlchemyChatMessageRepository --> ChatMessageORM : INSERT / SELECT
+
+    %% ORM Models -> Domain Entities (mapped via _to_domain)
+    VideoORM ..> VideoRecord : _to_domain()
+    FrameAnalysisORM ..> FrameAnalysisRecord : _to_domain()
+    AnnotationORM ..> AnnotationRecord : _to_domain()
+    ChatMessageORM ..> ChatMessageRecord : mapped to

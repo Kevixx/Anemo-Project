@@ -1,0 +1,75 @@
+sequenceDiagram
+    autonumber
+    actor User as Marine Biologist
+    participant UI as ScanControlBar / useVideoWorkspace
+    participant API as FastAPI (routes/videos.py + deps)
+    participant Auth as SupabaseAuthProvider
+    participant Svc as AnalysisService
+    participant Storage as SupabaseVideoStorage
+    participant FFmpeg as FfmpegFrameSampler
+    participant Vision as FeatherlessVisionAnalyzer (Gemma-4-26B)
+    participant DB as PostgreSQL Repositories
+
+    rect rgba(56, 189, 248, 0.12)
+        Note over User,Auth: 1. Trigger Scan & Authenticate Request
+        User->>UI: Pick step (1s / 2s / 3s) & click "Scan Video" / "Scan Deeper"
+        UI->>API: POST /videos/{id}/analyze { interval_seconds, max_frames, replace_existing } (Bearer JWT)
+        API->>Auth: verify_access_token(jwt) -> GET /auth/v1/user
+        Auth-->>API: AuthenticatedUser
+        API->>Svc: analyze_video(video_id, interval_seconds, max_frames, replace_existing)
+    end
+
+    rect rgba(20, 184, 166, 0.12)
+        Note over Svc,FFmpeg: 2. Compute Progressive Dyadic Pass & Sample Unscanned Frames
+        Svc->>DB: VideoRepo.get_by_id(video_id)
+        alt Video not found
+            DB-->>Svc: None
+            Svc-->>API: NotFoundError -> 404 video_not_found
+            API-->>UI: Show error banner
+        else Video exists
+            DB-->>Svc: VideoRecord (object_key, duration_seconds)
+            Svc->>DB: FrameAnalysisRepo.list_by_video_id(video_id)
+            DB-->>Svc: existing_frames (previous timestamps)
+            Svc->>Svc: compute_dyadic_fraction(scan_pass) -> offset (0, 0.5, 0.25, 0.75...)
+            Svc->>DB: VideoRepo.update_status(video_id, PROCESSING)
+            Svc->>Storage: download_video(video.video_url) -> GET /storage/v1/object/{bucket}/{key}
+            Storage-->>Svc: raw video_bytes
+            Svc->>FFmpeg: sample_frames(video_bytes, interval, max_frames, offset, exclude_timestamps)
+            Note over FFmpeg: Runs off event loop via run_in_threadpool (768px JPEG, widest-gap fallback)
+            FFmpeg-->>Svc: SampledFrame[1..K] (timestamp_seconds, jpeg_bytes)
+        end
+    end
+
+    rect rgba(99, 102, 241, 0.12)
+        Note over Svc,Vision: 3. Concurrent Vision Inference & Response Parsing
+        par _analyze_frames_bounded (asyncio.Semaphore = 3)
+            Svc->>Vision: analyze_frame(jpeg_bytes, timestamp_seconds)
+            Vision->>Vision: Base64 JPEG + strict JSON schema prompt (0-1000 bbox)
+            Note over Vision: POST /v1/chat/completions (google/gemma-4-26B-A4B-it)
+            Vision->>Vision: parse_vision_response() -> strip fences/think tags & normalize bboxes (0..1)
+            Vision-->>Svc: VisionFrameResult (has_marine_life, summary, detections, latency_ms)
+        end
+    end
+
+    rect rgba(16, 185, 129, 0.12)
+        Note over Svc,UI: 4. Aggregate, Persist & Restore Workspace Without Playback Jump
+        alt Any download / FFmpeg / ML error
+            Svc->>DB: VideoRepo.update_status(READY if existing_frames else FAILED)
+            Svc-->>API: DomainError / MLInferenceError -> 400 / 502 JSON
+            API-->>UI: Display error banner (existing scans stay intact)
+        else All frames analyzed
+            Svc->>Svc: aggregate_detections_by_species() (sum count, preserve individual bboxes[])
+            opt replace_existing == true
+                Svc->>DB: FrameAnalysisRepo.delete_by_video_id() & AnnotationRepo.delete_auto_scan_by_video_id()
+            end
+            Svc->>DB: FrameAnalysisRepo.create_many(new_frame_records with AI Trace)
+            Svc->>DB: AnnotationRepo.create_many(new_annotations with status=predicted, source=auto_scan)
+            Svc->>DB: VideoRepo.update_status(video_id, READY)
+            Svc->>Storage: resolve_playback_url(video.video_url) -> 1h Signed URL
+            Svc->>DB: Reload full all_frames & all_annotations
+            Svc-->>API: VideoAnalysisSummary
+            API-->>UI: 200 OK (AnalyzeVideoResponse)
+            UI->>UI: applyAnalysisResult() (keeps existing video_url -> playhead stays put)
+            UI-->>User: Render timeline markers, AI Trace thumbnails & interactive bounding boxes
+        end
+    end
