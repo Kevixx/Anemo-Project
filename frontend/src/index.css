@@ -660,7 +660,10 @@ button {
 .part-switcher {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
+  margin-top: 8px;
+  max-width: 100%;
   padding: 2px;
   border-radius: var(--radius-sm);
   background: var(--bg-deep);
@@ -1237,10 +1240,16 @@ button {
   flex-wrap: wrap;
 }
 
+.workspace__title-group {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .workspace__title-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
 .workspace__title-row h1 {
@@ -1248,6 +1257,8 @@ button {
   font-size: 1.28rem;
   font-weight: 650;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .workspace__meta {

@@ -350,26 +350,26 @@ export function VideoWorkspaceView({
           <div className="workspace__title-row">
             <h1>{video.filename}</h1>
             <StatusBadge status={video.status} />
-            {groupParts.length > 1 && onSelectVideo ? (
-              <div className="part-switcher" role="group" aria-label="Switch video part">
-                {groupParts.map((part) => (
-                  <button
-                    key={part.id}
-                    type="button"
-                    className={`rate-chip ${part.id === video.id ? 'rate-chip--active' : ''}`}
-                    onClick={() => {
-                      if (part.id !== video.id) onSelectVideo(part.id);
-                    }}
-                  >
-                    Part {part.part_number ?? 1}
-                  </button>
-                ))}
-              </div>
-            ) : null}
           </div>
           <p className="workspace__meta">
             Uploaded {formatCreatedAt(video.created_at)} · {formatTimestamp(displayDuration || null)}
           </p>
+          {groupParts.length > 1 && onSelectVideo ? (
+            <div className="part-switcher" role="group" aria-label="Switch video part">
+              {groupParts.map((part) => (
+                <button
+                  key={part.id}
+                  type="button"
+                  className={`rate-chip ${part.id === video.id ? 'rate-chip--active' : ''}`}
+                  onClick={() => {
+                    if (part.id !== video.id) onSelectVideo(part.id);
+                  }}
+                >
+                  Part {part.part_number ?? 1}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="workspace__actions">
